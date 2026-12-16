@@ -1,0 +1,11 @@
+control_param:
+  k1: 0.9
+  k2: 0.9
+  gamma: 0.9
+  # theta_delta: 0.7
+  gamma_delta: 1.0
+  v_max: 0.7
+  w_max: 0.2
+  reaching_dis_thresh: 1.0
+waypoints:
+  keeping_old_num: 2
