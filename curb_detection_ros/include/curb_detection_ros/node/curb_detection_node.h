@@ -46,8 +46,10 @@ namespace curb_detection {
  * mismatch is reported once with ROS_WARN_ONCE.
  *
  * Timer (Q8): every timer event processes the last received map, also when no
- * new map arrived since the previous event (same stamp, so the relative motion
- * is the identity).
+ * new map arrived since the previous event. The same stamp gives the same TF
+ * transform, and CurbDetector measures the motion against the last frame with
+ * a successful single-frame fit (Q11), so the motion is the identity only if
+ * the previous event on this map reached that fit.
  */
 class CurbDetectionNode {
  public:

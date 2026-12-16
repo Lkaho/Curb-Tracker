@@ -113,6 +113,25 @@ target_link_libraries(curb_detection
 )
 target_compile_options(curb_detection PRIVATE -Wall -Wextra)
 
+#############
+## Install ##
+#############
+
+install(TARGETS curb_detection RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+# curb_detection_kdtree is a private static library with hidden symbols that is
+# linked into libcurb_detection_core.so, so neither it nor its headers are
+# installed.
+install(TARGETS curb_detection_core
+  ARCHIVE DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
+  LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
+  RUNTIME DESTINATION ${CATKIN_GLOBAL_BIN_DESTINATION}
+)
+install(DIRECTORY include/curb_detection_ros/
+  DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION}
+  FILES_MATCHING PATTERN "*.h"
+)
+install(DIRECTORY launch config rviz DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
+
 if(CATKIN_ENABLE_TESTING)
   catkin_add_gtest(curb_detection_core_test
     test/core/main.cpp

@@ -3,7 +3,7 @@
 
     <!-- <node name="curb_detection" pkg="curb_detection_ros" type="curb_detection" output="screen"/> -->
     <node name="curb_detection" pkg="curb_detection_ros" type="curb_detection"  output="screen">
-        <rosparam command="load" file="$(find curb_detection_ros)/config/mcity.yaml"/>
+        <rosparam command="load" file="$(find curb_detection_ros)/config/curb_detection.yaml"/>
     </node>
     <!-- <node name="reference_generation_node" pkg="reference_generation" type="reference_generation_node" output="screen"/> -->
 

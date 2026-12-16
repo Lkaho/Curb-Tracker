@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- Parameter file loaded into the namespace of the node (see below). -->
+    <arg name="config" default="$(find curb_detection_ros)/config/curb_detection.yaml"/>
+    <!-- Input topics (nav_msgs/Odometry and grid_map_msgs/GridMap). -->
+    <arg name="odom_topic" default="/odom"/>
+    <arg name="elevation_map_topic" default="/elevation_mapping/elevation_map_raw"/>
+    <!-- Start rviz with rviz/curb.rviz. -->
+    <arg name="rviz" default="false"/>
+
+    <!-- The node name MUST stay "curb_detection": the node reads its parameters
+         as "curb_detection/<name>" from its public NodeHandle, and the rosparam
+         load inside this tag puts the keys into the namespace of the node named
+         curb_detection. Both resolve to the same place (/curb_detection/<name>,
+         or <ns>/curb_detection/<name> inside a <group ns>). With another node
+         name the node would not see these values and would run with its code
+         defaults (empty crop window). -->
+    <node name="curb_detection" pkg="curb_detection_ros" type="curb_detection" output="screen">
+        <rosparam command="load" file="$(arg config)"/>
+        <remap from="/odom" to="$(arg odom_topic)"/>
+        <remap from="/elevation_mapping/elevation_map_raw" to="$(arg elevation_map_topic)"/>
+    </node>
+
+    <!-- curb.rviz is a legacy layout: most of its displays reference topics that
+         no longer exist. Add the 8 marker topics (elevation_map_marker,
+         filtered_elevation_map, crop_elevation_map, curb_before_filter,
+         curb_after_DBSCAN, curb, associate_curb_candidate_points,
+         fitted_fusion_curb) and /tracking_path by hand. -->
+    <node if="$(arg rviz)" name="rviz" pkg="rviz" type="rviz" args="-d $(find curb_detection_ros)/rviz/curb.rviz"/>
+</launch>
