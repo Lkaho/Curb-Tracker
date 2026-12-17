@@ -47,9 +47,11 @@
        test dependency makes colcon build mpc_controller first. mpc_controller
        is a package of this workspace and has no rosdep key. To build only
        curb_detection_ros, give rosdep install the option skip-keys
-       mpc_controller and colcon build the option packages-select
-       curb_detection_ros (both options start with two dashes, which an XML
-       comment cannot contain). -->
+       mpc_controller, and give both colcon build and colcon test the options
+       packages-select curb_detection_ros and packages-ignore mpc_controller.
+       packages-select alone fails while the mpc_controller source is in the
+       workspace but not built. All these options start with two dashes,
+       which an XML comment cannot contain. -->
   <test_depend>mpc_controller</test_depend>
 
   <export>
