@@ -1,2 +1,4 @@
 # clangd index
 .cache/
+# colcon test imports the Python tests from the source tree.
+__pycache__/

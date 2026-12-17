@@ -33,9 +33,9 @@ the inputs. The test proves:
     registers it only when mpc_controller is found.
 After shutdown, the processes under test (curb_detection, MPCC and the
 fixture) must exit with code 0. The exit code of static_transform_publisher
-is not checked: that tf2_ros tool only provides the transform, and in one
-full-suite run of the code review it crashed with SIGSEGV after its SIGINT
-handler had run, which says nothing about /tracking_path.
+is not checked: it only provides the transform, and the tf2_ros helper has
+been seen to exit with SIGSEGV after its SIGINT handler on Humble; its exit
+code says nothing about the processes under test.
 """
 
 import math
@@ -304,10 +304,10 @@ class TestTrackingPathContractShutdown(unittest.TestCase):
 
     def test_exit_codes(self, proc_info, static_tf):
         # Exit code 0 for the processes under test only. static_transform_publisher
-        # (tf2_ros) only provides map -> base_link, and in one full-suite run of
-        # the code review it crashed with SIGSEGV after its SIGINT handler had
-        # run; its exit code says nothing about /tracking_path. The action
-        # object identifies it, so no process name has to be matched.
+        # only provides map -> base_link: the tf2_ros helper has been seen to exit
+        # with SIGSEGV after its SIGINT handler on Humble; its exit code says
+        # nothing about the processes under test. The action object identifies
+        # it, so no process name has to be matched.
         under_test = [process for process in proc_info.processes() if process is not static_tf]
         # launch names a process '<executable>-<n>'. The expected list keeps
         # the check from passing when a process is missing.

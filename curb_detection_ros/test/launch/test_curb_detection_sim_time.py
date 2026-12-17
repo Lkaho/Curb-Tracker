@@ -4,7 +4,11 @@ Simulation time of the curb_detection node started by the installed launch file.
 With use_sim_time:=true the detection timer runs on the time of /clock, as the
 timer of the former ROS1 node did (port plan H20, P8): without /clock it does
 not fire, and the output stamps are simulation times. The synthetic_inputs
-fixture also uses the simulation time; the test publishes /clock.
+fixture also uses the simulation time; the test publishes /clock. After
+shutdown, curb_detection and the fixture must exit with code 0. The exit code
+of static_transform_publisher is not checked: it only provides the transform,
+and the tf2_ros helper has been seen to exit with SIGSEGV after its SIGINT
+handler on Humble; its exit code says nothing about the processes under test.
 """
 
 import os
@@ -36,6 +40,8 @@ from sensor_msgs.msg import PointCloud2
 CLOCK_START_SEC = 100
 CLOCK_STEP_NS = 50_000_000
 CLOCK_PERIOD = 0.05
+# Executables whose exit code must be 0: the node and the fixture.
+UNDER_TEST_EXECUTABLES = ['curb_detection', 'curb_detection_synthetic_inputs']
 
 
 @pytest.mark.launch_test
@@ -67,7 +73,7 @@ def generate_test_description():
         fixture,
         curb_detection,
         launch_testing.actions.ReadyToTest(),
-    ])
+    ]), {'static_tf': static_tf}
 
 
 def spin_until(node, condition, timeout):
@@ -154,5 +160,17 @@ class TestCurbDetectionSimTime(unittest.TestCase):
 @launch_testing.post_shutdown_test()
 class TestCurbDetectionSimTimeShutdown(unittest.TestCase):
 
-    def test_exit_codes(self, proc_info):
-        launch_testing.asserts.assertExitCodes(proc_info)
+    def test_exit_codes(self, proc_info, static_tf):
+        # Exit code 0 for the processes under test only. static_transform_publisher
+        # only provides map -> base_link: the tf2_ros helper has been seen to exit
+        # with SIGSEGV after its SIGINT handler on Humble; its exit code says
+        # nothing about the processes under test. The action object identifies
+        # it, so no process name has to be matched.
+        under_test = [process for process in proc_info.processes() if process is not static_tf]
+        # launch names a process '<executable>-<n>'. The expected list keeps
+        # the check from passing when a process is missing.
+        self.assertCountEqual(
+            [process.process_details['name'].rsplit('-', 1)[0] for process in under_test],
+            UNDER_TEST_EXECUTABLES)
+        for process in under_test:
+            launch_testing.asserts.assertExitCodes(proc_info, process=process)

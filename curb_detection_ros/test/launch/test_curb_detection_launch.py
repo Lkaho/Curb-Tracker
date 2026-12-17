@@ -7,7 +7,11 @@ synthetic_inputs fixture provide its inputs. The test checks the first
 /test/tracking_path message, that nothing is published under the default name
 /tracking_path, that the node has the name of the launch file, the exit codes,
 and that no process logged the errors of the TF lookup overload that must not
-be used (port plan H22).
+be used (port plan H22). After shutdown, curb_detection and the fixture must
+exit with code 0. The exit code of static_transform_publisher is not checked:
+it only provides the transform, and the tf2_ros helper has been seen to exit
+with SIGSEGV after its SIGINT handler on Humble; its exit code says nothing
+about the processes under test.
 """
 
 import os
@@ -36,6 +40,8 @@ from sensor_msgs.msg import PointField
 
 # y of the curb cells of the synthetic map (kCurbY in test/node/synthetic_map.h).
 CURB_Y = 1.05
+# Executables whose exit code must be 0: the node and the fixture.
+UNDER_TEST_EXECUTABLES = ['curb_detection', 'curb_detection_synthetic_inputs']
 
 
 @pytest.mark.launch_test
@@ -65,7 +71,7 @@ def generate_test_description():
         fixture,
         curb_detection,
         launch_testing.actions.ReadyToTest(),
-    ])
+    ]), {'static_tf': static_tf}
 
 
 def reliable_volatile():
@@ -154,8 +160,20 @@ class TestCurbDetectionLaunch(unittest.TestCase):
 @launch_testing.post_shutdown_test()
 class TestCurbDetectionLaunchShutdown(unittest.TestCase):
 
-    def test_exit_codes(self, proc_info):
-        launch_testing.asserts.assertExitCodes(proc_info)
+    def test_exit_codes(self, proc_info, static_tf):
+        # Exit code 0 for the processes under test only. static_transform_publisher
+        # only provides map -> base_link: the tf2_ros helper has been seen to exit
+        # with SIGSEGV after its SIGINT handler on Humble; its exit code says
+        # nothing about the processes under test. The action object identifies
+        # it, so no process name has to be matched.
+        under_test = [process for process in proc_info.processes() if process is not static_tf]
+        # launch names a process '<executable>-<n>'. The expected list keeps
+        # the check from passing when a process is missing.
+        self.assertCountEqual(
+            [process.process_details['name'].rsplit('-', 1)[0] for process in under_test],
+            UNDER_TEST_EXECUTABLES)
+        for process in under_test:
+            launch_testing.asserts.assertExitCodes(proc_info, process=process)
 
     def test_no_tf2_buffer_errors(self, proc_output):
         # H22: the TF lookup must use the tf2::BufferCore overload, which logs
