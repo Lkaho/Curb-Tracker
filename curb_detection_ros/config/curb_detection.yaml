@@ -2,7 +2,9 @@
 # parameter file format.
 #
 # "/**" applies the parameters to any node name and namespace. Load the file
-# with
+# with the launch file of this package, which loads this file by default:
+#   ros2 launch curb_detection_ros curb_detection.launch.py [config:=<file>]
+# or with
 #   ros2 run curb_detection_ros curb_detection --ros-args --params-file <this file>
 # or, in a launch file, with launch_ros Node(parameters=[<this file>]).
 # The parameters belong to the node itself and have no prefix (the former ROS1

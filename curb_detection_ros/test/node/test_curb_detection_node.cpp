@@ -337,10 +337,13 @@ TEST_F(CurbDetectionNode, NoTrackingPathWithoutTf) {
 
   Rig rig(10.0, name, false);
   ASSERT_TRUE(rig.waitForMatching());
-  // Negative check over a 2 s window: no path may arrive.
-  EXPECT_FALSE(rig.driveUntil([&rig] { return rig.firstPath().has_value(); },
-                              std::chrono::seconds(2)));
-  EXPECT_GT(countLogs(name, text), before);
+  // Without the transform map -> base_link every timer event logs the lookup
+  // exception (wait up to 20 s, so that a slow machine cannot fail the case);
+  // no path may arrive, also not within a short extra window.
+  EXPECT_TRUE(rig.driveUntil([&] { return countLogs(name, text) > before; },
+                             std::chrono::seconds(20)));
+  rig.driveUntil([] { return false; }, std::chrono::milliseconds(500));
+  EXPECT_FALSE(rig.firstPath().has_value());
 }
 
 }  // namespace

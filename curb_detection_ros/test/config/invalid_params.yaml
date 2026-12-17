@@ -1,0 +1,13 @@
+# Invalid parameters of the curb_detection node for the exit code launch test:
+# the node must list every error in one FATAL message and exit with code 1.
+/**:
+  ros__parameters:
+    # Value error: must be > 0.
+    curb_detection_rate: 0.0
+    # Type error: an integer parameter does not accept a non-integral value.
+    fit_order: 2.5
+    # Type error: a bool parameter does not accept a string.
+    ENABLE_DBSCAN: "maybe"
+    # Valid: a double parameter accepts an integer (read as 3.0), so there is
+    # no error line for it.
+    crop_x_up: 3

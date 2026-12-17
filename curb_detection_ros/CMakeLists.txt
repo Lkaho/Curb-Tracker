@@ -117,7 +117,9 @@ target_compile_options(curb_detection PRIVATE -Wall -Wextra)
 #############
 
 install(TARGETS curb_detection RUNTIME DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+# Launch file, parameter file and rviz2 configuration, as in the former build
+# (port plan H08).
+install(DIRECTORY launch config rviz DESTINATION share/${PROJECT_NAME})
 
 # curb_detection_kdtree is a private static library with hidden symbols that is
 # linked into libcurb_detection_core.so, so neither it nor its headers are
@@ -185,6 +187,39 @@ if(BUILD_TESTING)
     CURB_DETECTION_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
   )
   target_compile_options(curb_detection_node_test PRIVATE -Wall -Wextra)
+
+  # Test fixture of the launch tests: publishes a synthetic grid map and
+  # odometry (port plan 10.2). Built for the tests only, not installed.
+  add_executable(curb_detection_synthetic_inputs test/node/synthetic_inputs.cpp)
+  # Plain signature, as for the executable.
+  target_link_libraries(curb_detection_synthetic_inputs curb_detection_node_lib)
+  target_compile_options(curb_detection_synthetic_inputs PRIVATE -Wall -Wextra)
+
+  # Launch tests: they start the node through the installed launch file. Each
+  # one runs with its own ROS_DOMAIN_ID unless one is set, and with
+  # ROS_LOCALHOST_ONLY=1 (H34). RUNNER and ENV must come before ARGS: ARGS takes
+  # every following value up to the next keyword of add_launch_test (P19).
+  find_package(launch_testing_ament_cmake REQUIRED)
+  foreach(launch_test
+      test_curb_detection_launch.py
+      test_curb_detection_exit_codes.py
+      test_curb_detection_sim_time.py)
+    add_launch_test(test/launch/${launch_test}
+      RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py"
+      ENV ROS_LOCALHOST_ONLY=1
+      ARGS
+        "fixture_exe:=$<TARGET_FILE:curb_detection_synthetic_inputs>"
+        "curb_exe:=$<TARGET_FILE:curb_detection>"
+        "test_config:=${CMAKE_CURRENT_SOURCE_DIR}/test/config/node_test.yaml"
+        "invalid_config:=${CMAKE_CURRENT_SOURCE_DIR}/test/config/invalid_params.yaml"
+      TIMEOUT 120
+    )
+  endforeach()
+
+  # rviz2 configuration check; it creates no ROS entities, so it needs no
+  # isolation.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_rviz_config test/test_rviz_config.py)
 endif()
 
 ament_package()

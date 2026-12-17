@@ -1,0 +1,17 @@
+# Parameters of the curb_detection node in the launch tests: the values of the
+# in-process node test (baseConfig() in test/core/test_curb_detector.cpp) and
+# the default frames, for the synthetic map of test/node/synthetic_map.h.
+/**:
+  ros__parameters:
+    crop_x_low: 2.0
+    crop_x_up: 3.0
+    crop_y: 4.0
+    fit_order: 2
+    ENABLE_DBSCAN: true
+    dbscan_radius: 0.25
+    min_p_in_radius: 3
+    distance_threshold: 0.1
+    waypoints_sample_interval: 0.2
+    curb_detection_rate: 10.0
+    map_frame_id: map
+    base_frame_id: base_link
