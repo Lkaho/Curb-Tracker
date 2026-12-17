@@ -1,72 +1,90 @@
-# Example parameters of the curb_detection node (curb_detection_ros).
+# Example parameters of the curb_detection node (curb_detection_ros), ROS2
+# parameter file format.
 #
-# Load this file with <rosparam command="load" file="..."/> INSIDE the
-# <node name="curb_detection"> tag (see launch/curb_detection.launch). The keys
-# then resolve to /curb_detection/<key>, which is where the node reads them
-# ("curb_detection/<key>" on its public NodeHandle).
-# Alternatively: rosparam load <this file> /curb_detection
+# "/**" applies the parameters to any node name and namespace. Load the file
+# with
+#   ros2 run curb_detection_ros curb_detection --ros-args --params-file <this file>
+# or, in a launch file, with launch_ros Node(parameters=[<this file>]).
+# The parameters belong to the node itself and have no prefix (the former ROS1
+# node read /curb_detection/<name>).
 #
-# The algorithm values are the former launch/test_sim.launch values; the frame
-# ids are the code defaults. See README.md for details.
+# Types: a double parameter also accepts an integer (3 is read as 3.0); an
+# integer parameter also accepts an integral floating-point value (2.0 is read
+# as 2) but not 2.5, and its value must fit in int; ENABLE_DBSCAN must be a
+# YAML bool and the frame ids must be strings. The values below are written
+# with their own types (doubles with a decimal point).
+# Unknown keys are ignored.
+# Invalid values (wrong type or a broken rule below): the node prints one FATAL
+# message that lists every error and exits with code 1.
+# The ROS1 flat format (keys without "/**" and "ros__parameters") cannot be
+# loaded.
+#
+# The algorithm values are those of the former ROS1 test_sim launch file; the
+# frame ids are the code defaults. See README.md for details.
 #
 # Every comment gives the meaning, the unit, the code default (used when the
-# key is not set) and the validation rule. An invalid value makes the node log
-# ROS_FATAL and exit with code 1.
+# key is not set) and the validation rule.
+/**:
+  ros__parameters:
+    # Map frame: source frame of the TF lookup (map_frame_id -> base_frame_id
+    # at the grid map stamp), frame of /tracking_path and of the map-frame
+    # markers. The grid map is assumed to be in this frame. A leading '/' is
+    # tolerated (stripped for the TF lookup only; message headers keep the
+    # string) but not recommended.
+    # Type string, default "map", not validated.
+    map_frame_id: map
 
-# Map frame: source frame of the TF lookup (map_frame_id -> base_frame_id at the
-# grid map stamp), frame of /tracking_path and of the map-frame markers. The
-# grid map is assumed to be in this frame. A leading '/' is tolerated (stripped
-# for the TF lookup only; message headers keep the string) but not recommended.
-# Type string, default "map", not validated.
-map_frame_id: map
+    # Robot base frame: target frame of the TF lookup and frame of the
+    # base-frame markers. A leading '/' is tolerated (stripped for the TF
+    # lookup only; message headers keep the string) but not recommended.
+    # Type string, default "base_link", not validated.
+    base_frame_id: base_link
 
-# Robot base frame: target frame of the TF lookup and frame of the base-frame
-# markers. A leading '/' is tolerated (stripped for the TF lookup only; message
-# headers keep the string) but not recommended.
-# Type string, default "base_link", not validated.
-base_frame_id: base_link
+    # Frequency of the detection timer [Hz] (ROS time: follows /clock with
+    # use_sim_time). Every timer event processes the last received grid map.
+    # Must stay below the detection throughput, otherwise the TF lookups keep
+    # failing and the node warns that the cycle overran the timer period.
+    # Type double, default 10.0, must be > 0.
+    curb_detection_rate: 2.0
 
-# Frequency of the detection timer [Hz]. Every timer event processes the last
-# received grid map. Type double, default 10.0, must be > 0.
-curb_detection_rate: 2.0
+    # Crop window in the base frame (x forward, y left): x in
+    # [-crop_x_low, crop_x_up], y in [-crop_y/2, crop_y/2]. With the map
+    # resolution res the crop grid has rows = int((crop_x_low + crop_x_up) / res)
+    # and cols = int(crop_y / res). crop_x_low + crop_x_up must be >= 0 and
+    # crop_y must be >= 0; a sum of 0 or a crop_y of 0 (the defaults) only
+    # gives an empty-crop warning, and then no curb is detected.
+    # Extent behind the base origin [m]. Type double, default 0.0;
+    # crop_x_low + crop_x_up must be >= 0.
+    crop_x_low: 2.0
+    # Extent in front of the base origin [m]. Type double, default 0.0;
+    # crop_x_low + crop_x_up must be >= 0.
+    crop_x_up: 3.0
+    # Total width, centred on the base x axis [m]. Type double, default 0.0;
+    # must be >= 0.
+    crop_y: 3.0
 
-# Crop window in the base frame (x forward, y left): x in [-crop_x_low, crop_x_up],
-# y in [-crop_y/2, crop_y/2]. With the map resolution res the crop grid has
-# rows = int((crop_x_low + crop_x_up) / res) and cols = int(crop_y / res).
-# crop_x_low + crop_x_up must be >= 0 and crop_y must be >= 0; a sum of 0 or a
-# crop_y of 0 (the defaults) only gives an empty-crop warning, and then no curb
-# is detected.
-# Extent behind the base origin [m]. Type double, default 0.0;
-# crop_x_low + crop_x_up must be >= 0.
-crop_x_low: 2.0
-# Extent in front of the base origin [m]. Type double, default 0.0;
-# crop_x_low + crop_x_up must be >= 0.
-crop_x_up: 3.0
-# Total width, centred on the base x axis [m]. Type double, default 0.0;
-# must be >= 0.
-crop_y: 3.0
+    # Polynomial order of the single-frame robust fit, of the track prior fit
+    # and of the tracking path fit; every "at least fit_order + 1 points"
+    # check uses it. Type integer, default 3, must be >= 0.
+    fit_order: 2
 
-# Polynomial order of the single-frame robust fit, of the track prior fit and of
-# the tracking path fit; every "at least fit_order + 1 points" check uses it.
-# Type int, default 3, must be >= 0.
-fit_order: 2
+    # Run DBSCAN on the curb feature points and keep the dominant cluster;
+    # false keeps all feature points. Type bool, default true, not validated.
+    ENABLE_DBSCAN: true
 
-# Run DBSCAN on the curb feature points and keep the dominant cluster; false
-# keeps all feature points. Type bool, default true, not validated.
-ENABLE_DBSCAN: true
+    # DBSCAN neighbourhood radius [m]. Type double (stored as float), default
+    # 0.2, must be > 0 when ENABLE_DBSCAN is true.
+    dbscan_radius: 0.2
 
-# DBSCAN neighbourhood radius [m]. Type float, default 0.2, must be > 0 when
-# ENABLE_DBSCAN is true.
-dbscan_radius: 0.2
+    # Number of neighbours (the point itself excluded) a DBSCAN core point
+    # needs. Type integer, default 100, must be >= 1 when ENABLE_DBSCAN is
+    # true.
+    min_p_in_radius: 3
 
-# Number of neighbours (the point itself excluded) a DBSCAN core point needs.
-# Type int, default 100, must be >= 1 when ENABLE_DBSCAN is true.
-min_p_in_radius: 3
+    # Association gate between a measurement and its nearest track [m]
+    # (strictly less than). Type double, default 0.2, not validated.
+    distance_threshold: 0.1
 
-# Association gate between a measurement and its nearest track [m] (strictly
-# less than). Type double, default 0.2, not validated.
-distance_threshold: 0.1
-
-# Spacing of the /tracking_path samples along x [m]. Type float, default 0.2,
-# must be > 0.
-waypoints_sample_interval: 0.05
+    # Spacing of the /tracking_path samples along x [m]. Type double (stored
+    # as float), default 0.2, must be > 0.
+    waypoints_sample_interval: 0.05

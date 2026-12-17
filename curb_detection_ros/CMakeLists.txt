@@ -62,9 +62,62 @@ target_link_libraries(curb_detection_core
 )
 target_compile_options(curb_detection_core PRIVATE -Wall -Wextra)
 
+# ROS2 node layer (rclcpp).
+find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
+find_package(grid_map_ros REQUIRED)
+find_package(grid_map_msgs REQUIRED)
+find_package(pcl_conversions REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(tf2_eigen REQUIRED)
+find_package(PCL REQUIRED COMPONENTS common)
+
+# Node layer as a static library, shared by the executable and the node tests;
+# not installed. Every target_link_libraries call on it uses the keyword
+# signature: ament_target_dependencies uses the keyword signature only when
+# PUBLIC is given, and CMake rejects mixing both forms on one target. SYSTEM
+# (first argument) keeps warnings from ROS and PCL headers out of the
+# -Wall -Wextra build.
+add_library(curb_detection_node_lib STATIC
+  src/node/curb_detection_node.cpp
+  src/node/parameters.cpp
+  src/node/visualizer.cpp
+)
+target_link_libraries(curb_detection_node_lib PUBLIC curb_detection_core ${PCL_LIBRARIES})
+target_include_directories(curb_detection_node_lib SYSTEM PUBLIC ${PCL_INCLUDE_DIRS})
+ament_target_dependencies(curb_detection_node_lib SYSTEM PUBLIC
+  rclcpp
+  std_msgs
+  sensor_msgs
+  nav_msgs
+  geometry_msgs
+  visualization_msgs
+  grid_map_core
+  grid_map_ros
+  grid_map_msgs
+  pcl_conversions
+  tf2
+  tf2_ros
+  tf2_eigen
+)
+target_compile_options(curb_detection_node_lib PRIVATE -Wall -Wextra)
+
+# Plain signature (no PUBLIC/PRIVATE) for the executable.
+add_executable(curb_detection src/curb_detection_main.cpp)
+target_link_libraries(curb_detection curb_detection_node_lib)
+target_compile_options(curb_detection PRIVATE -Wall -Wextra)
+
 #############
 ## Install ##
 #############
+
+install(TARGETS curb_detection RUNTIME DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 # curb_detection_kdtree is a private static library with hidden symbols that is
 # linked into libcurb_detection_core.so, so neither it nor its headers are
@@ -112,6 +165,26 @@ if(BUILD_TESTING)
   # with the plain form, and CMake rejects mixing both forms on one target.
   target_link_libraries(curb_detection_core_test curb_detection_core)
   target_compile_options(curb_detection_core_test PRIVATE -Wall -Wextra)
+
+  # Node tests: ament_cmake_ros provides ament_add_ros_isolated_gtest, which
+  # runs the test with its own ROS_DOMAIN_ID unless one is set (port plan
+  # H34). ROS_LOCALHOST_ONLY=1 keeps the test traffic on this machine.
+  find_package(ament_cmake_ros REQUIRED)
+  ament_add_ros_isolated_gtest(curb_detection_node_test
+    test/node/main.cpp
+    test/node/test_parameters.cpp
+    test/node/test_qos.cpp
+    test/node/test_curb_detection_node.cpp
+    ENV ROS_LOCALHOST_ONLY=1
+    SKIP_LINKING_MAIN_LIBRARIES
+    TIMEOUT 120
+  )
+  # Plain signature, as for the core test.
+  target_link_libraries(curb_detection_node_test curb_detection_node_lib)
+  target_compile_definitions(curb_detection_node_test PRIVATE
+    CURB_DETECTION_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  target_compile_options(curb_detection_node_test PRIVATE -Wall -Wextra)
 endif()
 
 ament_package()

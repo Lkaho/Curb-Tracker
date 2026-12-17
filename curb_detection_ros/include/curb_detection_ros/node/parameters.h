@@ -3,14 +3,14 @@
 #include <string>
 #include <vector>
 
-#include <ros/node_handle.h>
+#include <rclcpp/node.hpp>
 
 #include "curb_detection_ros/core/config.h"
 
 /**
  * @file
- * @brief Configuration of the curb detection node and its loading from the ROS
- *        parameter server.
+ * @brief Configuration of the curb detection node and its loading from the
+ *        ROS2 node parameters.
  *
  * This is the only place of the package that reads ROS parameters.
  */
@@ -20,10 +20,10 @@ namespace curb_detection {
 /**
  * @brief Complete configuration of CurbDetectionNode.
  *
- * Every field is read by loadNodeConfig() from the parameter
- * "curb_detection/<name>" of the public NodeHandle, i.e.
- * /curb_detection/<name> for a node in the global namespace (Q15). The
- * defaults are those of the original node.
+ * Every field is read by loadNodeConfig() from a parameter of the node itself
+ * (node-private, no prefix: e.g. fit_order). The former ROS1 node read
+ * /curb_detection/<name> (port plan H11). The defaults are those of the
+ * original node.
  */
 struct NodeConfig {
   /**
@@ -56,19 +56,27 @@ struct NodeConfig {
 };
 
 /**
- * @brief Reads, validates and returns the node configuration.
+ * @brief Declares the node parameters, then reads, validates and returns the
+ *        node configuration.
  *
- * Reads the 12 parameters "curb_detection/<name>" from @p nh with the types
- * and defaults of the original node. Logs a warning if the crop window is
- * empty (crop_x_low + crop_x_up == 0 or crop_y == 0), because then no curb
- * can be detected.
+ * Declares the 12 parameters on @p node with the defaults of the original
+ * node, each with a read-only descriptor (description, rule text, no range;
+ * port plan H12). Type rules (H13): a double parameter accepts an integer
+ * value, an integer parameter accepts an integral floating-point value; any
+ * other type mismatch, a non-integral value for an integer parameter and an
+ * integer outside the int range (H14) are errors. Unknown parameters are
+ * ignored.
  *
- * @param nh Public NodeHandle of the node (Q15).
+ * Logs a warning if the crop window is empty (crop_x_low + crop_x_up == 0 or
+ * crop_y == 0), because then no curb can be detected.
+ *
+ * @param node Node whose parameters are declared and read.
  * @return The configuration; validateNodeConfig() returns no error for it.
- * @throws std::invalid_argument if validateNodeConfig() reports errors; the
- *         message lists all of them (B14).
+ * @throws std::invalid_argument if a parameter has a wrong type or is out of
+ *         range, or if validateNodeConfig() reports errors; the message lists
+ *         all of them (B14, H15).
  */
-NodeConfig loadNodeConfig(const ros::NodeHandle& nh);
+NodeConfig loadNodeConfig(rclcpp::Node& node);
 
 /**
  * @brief Checks the parameter values.
