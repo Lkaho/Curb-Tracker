@@ -43,6 +43,14 @@
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>python3-yaml</test_depend>
   <test_depend>ament_index_python</test_depend>
+  <!-- Only for the /tracking_path contract test (port plan H43, P10): this
+       test dependency makes colcon build mpc_controller first. mpc_controller
+       is a package of this workspace and has no rosdep key. To build only
+       curb_detection_ros, give rosdep install the option skip-keys
+       mpc_controller and colcon build the option packages-select
+       curb_detection_ros (both options start with two dashes, which an XML
+       comment cannot contain). -->
+  <test_depend>mpc_controller</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

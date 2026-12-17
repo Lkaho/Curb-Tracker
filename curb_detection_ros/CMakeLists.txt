@@ -216,6 +216,26 @@ if(BUILD_TESTING)
     )
   endforeach()
 
+  # Contract test of /tracking_path between this node and mpc_controller. It
+  # lives in this package because this package owns the C++ fixture that
+  # publishes a real GridMap (port plan H43). It is registered only when
+  # mpc_controller is found at configure time: built in the same colcon
+  # invocation (the test_depend in package.xml builds it first) or installed in
+  # a sourced underlay.
+  find_package(mpc_controller QUIET)
+  if(mpc_controller_FOUND)
+    add_launch_test(test/launch/test_tracking_path_contract.py
+      RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py"
+      ENV ROS_LOCALHOST_ONLY=1
+      ARGS
+        "fixture_exe:=$<TARGET_FILE:curb_detection_synthetic_inputs>"
+        "test_config:=${CMAKE_CURRENT_SOURCE_DIR}/test/config/node_test.yaml"
+      TIMEOUT 120
+    )
+  else()
+    message(STATUS "mpc_controller not found: skipping the /tracking_path contract test")
+  endif()
+
   # rviz2 configuration check; it creates no ROS entities, so it needs no
   # isolation.
   find_package(ament_cmake_pytest REQUIRED)
