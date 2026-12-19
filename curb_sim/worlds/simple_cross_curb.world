@@ -206,12 +206,16 @@
         <kinematic>0</kinematic>
       </link>
     </model>
-    <!-- Not in hunter_sim: grass behind the followed curb (curb_h_south_left and its
-         clone), raised to the top of the curb (0.15 m), from the curb's outer edge
-         (y = -4.29; 1 cm under the curb so that no strip of low ground is left) to
-         the edge of the ground plane, and from the west end of the curb to the
-         north-south road. -->
-    <model name="grass_south_raised">
+    <!-- Not in hunter_sim: the grass behind every 0.15 m curb is raised to the top of
+         the curb (0.15 m), like a sidewalk or verge, so that a curb is a step on the
+         road side only. Each box starts 1 cm under the curb (no strip of low ground is
+         left) and ends where the curb ends, at a road, the edge of the ground plane or
+         a grey paved area (asphalt_plane*, which stay at the ground).
+         sw: behind curb_h_south_left and its clone, to the ground edge and the
+             north-south road;
+         nw: between curb_h_north_left and curb_v_west_top;
+         ne: behind curb_v_east_top, from the east road to the grey paved areas. -->
+    <model name="grass_raised_sw">
       <static>1</static>
       <pose>-29.96 -52.145 0.075 0 -0 0</pose>
       <link name="link">
@@ -223,9 +227,63 @@
           </geometry>
         </collision>
         <visual name="visual">
+          <!-- large flat boxes shadow themselves in the shadow map (dark patches) -->
+          <cast_shadows>false</cast_shadows>
           <geometry>
             <box>
               <size>51.92 95.71 0.15</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.18 0.34 0.18 1</ambient>
+            <diffuse>0.18 0.34 0.18 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="grass_raised_nw">
+      <static>1</static>
+      <pose>-17.145 17.145 0.075 0 -0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>25.71 25.71 0.15</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <!-- large flat boxes shadow themselves in the shadow map (dark patches) -->
+          <cast_shadows>false</cast_shadows>
+          <geometry>
+            <box>
+              <size>25.71 25.71 0.15</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.18 0.34 0.18 1</ambient>
+            <diffuse>0.18 0.34 0.18 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="grass_raised_ne">
+      <static>1</static>
+      <pose>6.91 16.93 0.075 0 -0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>5.24 25.86 0.15</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <!-- large flat boxes shadow themselves in the shadow map (dark patches) -->
+          <cast_shadows>false</cast_shadows>
+          <geometry>
+            <box>
+              <size>5.24 25.86 0.15</size>
             </box>
           </geometry>
           <material>
