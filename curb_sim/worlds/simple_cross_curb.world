@@ -206,6 +206,35 @@
         <kinematic>0</kinematic>
       </link>
     </model>
+    <!-- Not in hunter_sim: grass behind the followed curb (curb_h_south_left and its
+         clone), raised to the top of the curb (0.15 m), from the curb's outer edge
+         (y = -4.29; 1 cm under the curb so that no strip of low ground is left) to
+         the edge of the ground plane, and from the west end of the curb to the
+         north-south road. -->
+    <model name="grass_south_raised">
+      <static>1</static>
+      <pose>-29.96 -52.145 0.075 0 -0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>51.92 95.71 0.15</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>51.92 95.71 0.15</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.18 0.34 0.18 1</ambient>
+            <diffuse>0.18 0.34 0.18 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
     <model name="curb_v_west_top">
       <static>1</static>
       <pose>-4.15 17 0.075 0 -0 0</pose>
