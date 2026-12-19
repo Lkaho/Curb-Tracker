@@ -263,6 +263,31 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
                      "Default: 0.2.",
                      std::string("Must be > 0.") + kDoubleRule),
       errors));
+  // Added after the port: the reference cell was a hard-coded constant (Q5).
+  // The defaults keep the former cell (30, 5).
+  assignInt("curb_reference_row",
+            declareInteger(node, "curb_reference_row", 30,
+                           makeDescriptor("Row index of the grid map cell whose height (in the "
+                                          "base frame) becomes the curb reference height when "
+                                          "the reference heights are determined (once, at the "
+                                          "first processed map) [cell]. Index (0, 0) is the "
+                                          "+x/+y corner of a map with the default start index. "
+                                          "Default: 30.",
+                                          std::string("Integer, must be >= 0; a row outside the "
+                                                      "map gives kReferenceUnavailable.") +
+                                              kIntegerRule),
+                           errors),
+            detector.preprocess.curb_reference_row, errors);
+  assignInt("curb_reference_col",
+            declareInteger(node, "curb_reference_col", 5,
+                           makeDescriptor("Column index of the grid map cell of the curb "
+                                          "reference height (see curb_reference_row) [cell]. "
+                                          "Default: 5.",
+                                          std::string("Integer, must be >= 0; a column outside "
+                                                      "the map gives kReferenceUnavailable.") +
+                                              kIntegerRule),
+                           errors),
+            detector.preprocess.curb_reference_col, errors);
 
   // Type and range errors first, then the value errors; all are reported at
   // once (B14, H15).

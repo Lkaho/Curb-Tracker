@@ -28,7 +28,8 @@ using curb_detection::test::countLogs;
 const char kEmptyCropWarning[] = "The crop area is empty";
 const char kErrorPrefix[] = "Invalid curb_detection parameters:";
 
-/// The 12 parameters in the order of the port plan (4.2) with their types.
+/// The 12 parameters in the order of the port plan (4.2), then the two reference-cell
+/// parameters added after the port, with their types.
 const std::vector<std::pair<std::string, rclcpp::ParameterType>> kParameters = {
     {"map_frame_id", rclcpp::ParameterType::PARAMETER_STRING},
     {"base_frame_id", rclcpp::ParameterType::PARAMETER_STRING},
@@ -42,6 +43,8 @@ const std::vector<std::pair<std::string, rclcpp::ParameterType>> kParameters = {
     {"min_p_in_radius", rclcpp::ParameterType::PARAMETER_INTEGER},
     {"distance_threshold", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"waypoints_sample_interval", rclcpp::ParameterType::PARAMETER_DOUBLE},
+    {"curb_reference_row", rclcpp::ParameterType::PARAMETER_INTEGER},
+    {"curb_reference_col", rclcpp::ParameterType::PARAMETER_INTEGER},
 };
 
 std::shared_ptr<rclcpp::Node> makeNode(const std::string& name,
@@ -88,12 +91,15 @@ TEST(Parameters, DefaultsMatchBaseline) {
   EXPECT_EQ(config.detector.cluster.min_points, 100);
   EXPECT_EQ(config.detector.tracker.distance_threshold, 0.2);
   EXPECT_EQ(config.detector.path.sample_interval, 0.2f);
+  // The former hard-coded reference cell (30, 5).
+  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
+  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
 
   // Fields without a parameter keep their DetectorConfig defaults.
   const DetectorConfig defaults;
-  EXPECT_EQ(config.detector.preprocess.elevation_layer, defaults.preprocess.elevation_layer);
   EXPECT_EQ(config.detector.preprocess.curb_reference_row, defaults.preprocess.curb_reference_row);
   EXPECT_EQ(config.detector.preprocess.curb_reference_col, defaults.preprocess.curb_reference_col);
+  EXPECT_EQ(config.detector.preprocess.elevation_layer, defaults.preprocess.elevation_layer);
   EXPECT_EQ(config.detector.preprocess.median_kernel_size, defaults.preprocess.median_kernel_size);
   EXPECT_EQ(config.detector.feature.far_edge_margin, defaults.feature.far_edge_margin);
   EXPECT_EQ(config.detector.tracker.max_track_age, defaults.tracker.max_track_age);
@@ -125,6 +131,8 @@ TEST(Parameters, ShippedYamlLoads) {
   EXPECT_EQ(config.detector.cluster.min_points, 3);
   EXPECT_EQ(config.detector.tracker.distance_threshold, 0.1);
   EXPECT_EQ(config.detector.path.sample_interval, 0.05f);
+  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
+  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
   EXPECT_EQ(countLogs(name, kEmptyCropWarning), warnings_before);
 }
 
@@ -241,6 +249,35 @@ TEST(Parameters, DescriptorsAreReadOnlyAndDescribed) {
     EXPECT_TRUE(descriptor.integer_range.empty());
     EXPECT_TRUE(descriptor.floating_point_range.empty());
   }
+}
+
+TEST(Parameters, ReferenceCellIsConfigurable) {
+  const auto node =
+      makeNode("params_reference_cell", {{"curb_reference_row", 49}, {"curb_reference_col", 41.0}});
+  const NodeConfig config = loadNodeConfig(*node);
+
+  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 49);
+  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 41);
+  EXPECT_EQ(node->get_parameter("curb_reference_col").get_type(),
+            rclcpp::ParameterType::PARAMETER_INTEGER);
+}
+
+TEST(Parameters, NegativeReferenceCellIsRejected) {
+  const auto node =
+      makeNode("params_reference_cell_negative",
+               {{"curb_reference_row", -1}, {"curb_reference_col", -2}, {"fit_order", 2.5}});
+  const std::string error = loadError(*node);
+
+  EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
+  EXPECT_NE(error.find("\n  - fit_order must be an integer, got 2.5"), std::string::npos)
+      << error;
+  EXPECT_NE(error.find("\n  - preprocess.curb_reference_row must be >= 0, got -1"),
+            std::string::npos)
+      << error;
+  EXPECT_NE(error.find("\n  - preprocess.curb_reference_col must be >= 0, got -2"),
+            std::string::npos)
+      << error;
+  EXPECT_EQ(countOccurrences(error, "\n  - "), 3u) << error;
 }
 
 TEST(Parameters, UnknownKeysAreIgnored) {

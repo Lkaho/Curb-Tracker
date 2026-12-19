@@ -90,3 +90,19 @@
     # Spacing of the /tracking_path samples along x [m]. Type double (stored
     # as float), default 0.2, must be > 0.
     waypoints_sample_interval: 0.05
+
+    # Grid map cell whose height (transformed into the base frame) becomes the
+    # curb reference height. The reference heights are determined once, at the
+    # first processed map, and never updated (Q5): this cell must lie on the
+    # curb top in that map. The binarization threshold is this height - 0.1 m.
+    # Index (0, 0) is the +x/+y corner of a map with the default start index;
+    # with resolution res, length lx x ly and centre c, cell (row, col) is
+    # centred at c + (lx/2 - (row + 0.5) res, ly/2 - (col + 0.5) res).
+    # The defaults are the former hard-coded cell (30, 5).
+    # Row [cell]. Type integer, default 30, must be >= 0 (outside the map:
+    # kReferenceUnavailable).
+    curb_reference_row: 30
+
+    # Column [cell]. Type integer, default 5, must be >= 0 (outside the map:
+    # kReferenceUnavailable).
+    curb_reference_col: 5
