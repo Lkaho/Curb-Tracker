@@ -3,3 +3,7 @@ curb_detection_ros/.ccls-cache
 bag/
 .ccls-cache/
 *.json
+
+# Python bytecode
+__pycache__/
+*.pyc
