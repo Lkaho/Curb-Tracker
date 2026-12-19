@@ -1,0 +1,7 @@
+# ROS parameters of gzserver (passed by launch/sim.launch.py as params_file).
+# gazebo_ros_init publishes /clock at 10 Hz of simulation time by default;
+# the 20 Hz timer of mpc_controller and the 50 Hz timer of sim_vehicle run on
+# that clock, so it is raised to 100 Hz.
+gazebo:
+  ros__parameters:
+    publish_rate: 100.0

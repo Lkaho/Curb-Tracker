@@ -1,0 +1,22 @@
+# Parameters of the elevation_map node of curb_sim.
+/**:
+  ros__parameters:
+    map_frame_id: odom
+    robot_frame_id: base_link
+    # Map centre 2.5 m ahead of base_link: the map covers 2.5 m behind to
+    # 7.5 m ahead of the vehicle (the map stays axis-aligned in odom).
+    map_center_offset_x: 2.5
+    map_center_offset_y: 0.0
+    layer: elevation
+    length_x: 10.0
+    length_y: 10.0
+    resolution: 0.1
+    # Range limits of the points, in the sensor frame [m].
+    min_range: 0.4
+    max_range: 15.0
+    # Height limits of the points, in the map frame [m].
+    min_height: -1.0
+    max_height: 1.5
+    fusion_weight: 0.5
+    hole_fill_passes: 2
+    hole_fill_min_neighbours: 3

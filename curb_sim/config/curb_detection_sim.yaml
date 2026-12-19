@@ -1,0 +1,38 @@
+# Parameters of curb_detection (curb_detection_ros) in the curb_sim world,
+# loaded by launch/curb_following.launch.py.
+#
+# The algorithm values are those of the shipped example file (the former ROS1
+# test_sim launch file); only the frames and the curb reference cell differ.
+# See curb_detection_ros/config/curb_detection.yaml for the meaning of every
+# key and README.md of this package for how the values were chosen.
+/**:
+  ros__parameters:
+    # The elevation map (elevation_map node) and /odom are in the odometry
+    # frame of sim_vehicle.
+    map_frame_id: odom
+    # base_link + (2, 0, 0), published by launch/sim.launch.py. With the crop
+    # below, the crop window covers 0..5 m ahead of base_link and 1.5 m to
+    # each side.
+    base_frame_id: map_center
+
+    curb_detection_rate: 2.0
+    crop_x_low: 2.0
+    crop_x_up: 3.0
+    crop_y: 3.0
+    fit_order: 2
+    ENABLE_DBSCAN: true
+    dbscan_radius: 0.2
+    min_p_in_radius: 3
+    distance_threshold: 0.1
+    waypoints_sample_interval: 0.05
+
+    # Curb reference cell. The 10 m x 10 m map (0.1 m cells) is centred 2.5 m
+    # ahead of base_link, so cell (52, 41) is centred 2.25 m ahead of and
+    # 0.85 m to the left of base_link when the map is axis-aligned with the
+    # vehicle (yaw 0 in the odometry frame, as at the start). At the default
+    # spawn pose this is the top of the curb on the left (world y
+    # -4.3..-4.0), which the LiDAR sees from the start (about 7 points per
+    # scan). The reference heights are taken
+    # only once, from the first processed map (Q5 of curb_detection_ros).
+    curb_reference_row: 52
+    curb_reference_col: 41

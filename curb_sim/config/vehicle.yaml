@@ -1,0 +1,15 @@
+# Parameters of the sim_vehicle node of curb_sim.
+/**:
+  ros__parameters:
+    # Hunter SE: wheelbase about 0.55 m. The steering limit matches the
+    # deltal/deltau bounds of config/mpc/bounds.json.
+    wheelbase: 0.55
+    max_steering_angle: 0.6
+    max_speed: 1.5
+    max_reverse_speed: 0.5
+    max_acceleration: 1.0
+    command_timeout: 0.5
+    rate: 50.0
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    publish_tf: true
