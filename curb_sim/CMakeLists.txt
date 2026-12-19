@@ -45,6 +45,8 @@ target_compile_options(elevation_map PRIVATE -Wall -Wextra)
 
 install(TARGETS sim_vehicle elevation_map RUNTIME DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch urdf worlds DESTINATION share/${PROJECT_NAME})
+# Bag to video: ros2 run curb_sim render_video.py <bag> <video>.mp4
+install(PROGRAMS scripts/render_video.py DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -54,6 +56,10 @@ if(BUILD_TESTING)
   )
   target_link_libraries(curb_sim_test curb_sim_core)
   target_compile_options(curb_sim_test PRIVATE -Wall -Wextra)
+
+  # scripts/render_video.py; it creates no ROS entities, so it needs no isolation.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_render_video test/test_render_video.py TIMEOUT 120)
 endif()
 
 ament_package()

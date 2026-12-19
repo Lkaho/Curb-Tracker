@@ -4,6 +4,13 @@ curb_detection_ros and mpc_controller.
 
 Usage:
   ros2 launch curb_sim curb_following.launch.py [gui:=true] [rviz:=true]
+      [record:=true [bag:=<directory>]]
+
+record:=true also records the topics that scripts/render_video.py draws
+(RECORD_TOPICS) with "ros2 bag record --use-sim-time", into bag:=<directory>
+(default: the rosbag2_<date> directory of ros2 bag, in the working
+directory). Render the video afterwards with
+  ros2 run curb_sim render_video.py <directory> <video>.mp4
 
 Data flow:
   Gazebo LiDAR /rs_points -> elevation_map -> /elevation_mapping/elevation_map_raw
@@ -18,10 +25,32 @@ sim.launch.py).
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
+                            OpaqueFunction)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
+
+
+# Topics of the record option: the inputs of scripts/render_video.py (the
+# point cloud /rs_points is left out: about 0.5 MB per message).
+RECORD_TOPICS = [
+    '/sim/ground_truth', '/odom', '/cmd_vel', '/tracking_path',
+    '/elevation_mapping/elevation_map_raw',
+    '/curb_before_filter', '/curb_after_DBSCAN', '/curb', '/fitted_fusion_curb',
+    '/associate_curb_candidate_points', '/crop_elevation_map',
+    '/predict_path', '/reference', '/project_state',
+]
+
+
+def _record(context):
+    command = ['ros2', 'bag', 'record', '--use-sim-time']
+    bag = LaunchConfiguration('bag').perform(context)
+    if bag:
+        command += ['-o', bag]
+    return [ExecuteProcess(cmd=command + RECORD_TOPICS, output='screen',
+                           condition=IfCondition(LaunchConfiguration('record')))]
 
 
 def generate_launch_description():
@@ -44,6 +73,13 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'lidar_horizontal_samples', default_value='900',
             description='Horizontal samples of the LiDAR per revolution (CPU cost).'),
+        DeclareLaunchArgument(
+            'record', default_value='false',
+            description='Also record RECORD_TOPICS with ros2 bag (for scripts/render_video.py).'),
+        DeclareLaunchArgument(
+            'bag', default_value='',
+            description='Output directory of the recording (must not exist); empty: the '
+                        'default rosbag2_<date> name of ros2 bag.'),
         DeclareLaunchArgument(
             'curb_config',
             default_value=PathJoinSubstitution([share, 'config', 'curb_detection_sim.yaml']),
@@ -73,4 +109,5 @@ def generate_launch_description():
             'map_frame_id': 'odom',
             'use_sim_time': 'true',
         }),
+        OpaqueFunction(function=_record),
     ])
