@@ -56,7 +56,7 @@ INK, INK2, GRID, AXIS, SURFACE = '#191919', '#666666', '#e7e7e7', '#c2c2c2', '#f
 GOOD, WARNING = '#0aac23', '#fbb315'
 ELEV_CMAP = LinearSegmentedColormap.from_list('elevation', ['#e4e4e4', '#3d3d3d'])
 ELEV_CMAP.set_bad(SURFACE)
-ELEV_RANGE = (-0.02, 0.17)  # odometry-frame heights [m]: road top 0.02, curb top 0.15
+ELEV_RANGE = (-0.04, 0.15)  # odometry-frame heights [m]: road top 0, curb top 0.13
 
 FEATURES, CLUSTERED = '/curb_before_filter', '/curb_after_DBSCAN'
 MAP_CENTER_OFFSET = 2.0                    # base_link -> map_center [m]

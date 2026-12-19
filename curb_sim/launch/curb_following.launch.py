@@ -69,6 +69,9 @@ def generate_launch_description():
             description='Also start rviz2 with the configuration of curb_detection_ros.'),
         DeclareLaunchArgument('x', default_value='-6.0', description='Spawn x [m].'),
         DeclareLaunchArgument('y', default_value='-3.35', description='Spawn y [m].'),
+        DeclareLaunchArgument(
+            'z', default_value='0.02',
+            description='Spawn height of base_footprint [m] (top of the road boxes).'),
         DeclareLaunchArgument('yaw', default_value='3.14159265', description='Spawn yaw [rad].'),
         DeclareLaunchArgument(
             'lidar_horizontal_samples', default_value='900',
@@ -93,6 +96,7 @@ def generate_launch_description():
             'gui': LaunchConfiguration('gui'),
             'x': LaunchConfiguration('x'),
             'y': LaunchConfiguration('y'),
+            'z': LaunchConfiguration('z'),
             'yaw': LaunchConfiguration('yaw'),
             'lidar_horizontal_samples': LaunchConfiguration('lidar_horizontal_samples'),
         }),

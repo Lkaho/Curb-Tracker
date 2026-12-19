@@ -25,7 +25,8 @@
   gravity off it would stay there), so a control failure shows up in the
   ground-truth pose only. The LiDAR does not see the vehicle either.
 
-  Frames: base_footprint (root, on the ground) -> base_link (0.36 m above,
+  Frames: base_footprint (root, at the bottom of the wheels; sim.launch.py
+  spawns it on the road surface) -> base_link (0.36 m above,
   the wheel axle height plus 0.1955 m as in hunter2_base) -> lidar_link,
   lidar_mount_link and the mesh links of hunter2_base, all fixed.
 -->

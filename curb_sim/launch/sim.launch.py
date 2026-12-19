@@ -3,7 +3,7 @@ Start the curb world in Gazebo Classic with the simulated Hunter 2.
 
 Usage:
   ros2 launch curb_sim sim.launch.py [gui:=true] [world:=<file>]
-      [x:=<m>] [y:=<m>] [yaw:=<rad>]
+      [x:=<m>] [y:=<m>] [z:=<m>] [yaw:=<rad>]
 
 Starts gzserver (and gzclient with gui:=true), robot_state_publisher, spawns
 the vehicle, and starts sim_vehicle (/cmd_vel -> vehicle, /odom and TF
@@ -15,6 +15,8 @@ Every node uses the simulation time.
 The default pose puts the vehicle on the west road of the world near the
 crossing, heading west (-x), 0.8 m to the right of the centre line of the
 south curb (y = -4.15), which runs 52 m to x = -56 on its left.
+base_footprint is spawned on the top of the road boxes (z = 0.02), so the
+wheels stand on the road; the odometry frame starts there (z = 0 in odom).
 mpc_controller follows a line 0.8 m to the right of the detected curb.
 """
 
@@ -47,6 +49,9 @@ def generate_launch_description():
                               description='Also start gzclient.'),
         DeclareLaunchArgument('x', default_value='-6.0', description='Spawn x [m].'),
         DeclareLaunchArgument('y', default_value='-3.35', description='Spawn y [m].'),
+        DeclareLaunchArgument(
+            'z', default_value='0.02',
+            description='Spawn height of base_footprint [m] (top of the road boxes).'),
         DeclareLaunchArgument('yaw', default_value='3.14159265', description='Spawn yaw [rad].'),
         DeclareLaunchArgument(
             'lidar_horizontal_samples', default_value='900',
@@ -70,14 +75,14 @@ def generate_launch_description():
             output='screen',
             parameters=[{'robot_description': robot_description, 'use_sim_time': True}]),
 
-        # base_footprint lies on the ground: spawn at z = 0.
+        # base_footprint stands on the road surface (argument z).
         Node(
             package='gazebo_ros',
             executable='spawn_entity.py',
             output='screen',
             arguments=['-entity', 'hunter2', '-topic', 'robot_description',
                        '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
-                       '-z', '0.0', '-Y', LaunchConfiguration('yaw')]),
+                       '-z', LaunchConfiguration('z'), '-Y', LaunchConfiguration('yaw')]),
 
         Node(
             package='curb_sim',
