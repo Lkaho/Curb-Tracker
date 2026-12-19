@@ -19,8 +19,8 @@ namespace curb_sim {
 
 /// Limits of the simulated vehicle.
 struct VehicleLimits {
-  double wheelbase = 0.55;            ///< [m], > 0
-  double max_steering_angle = 0.6;    ///< [rad], in (0, pi/2)
+  double wheelbase = 0.65;            ///< [m], > 0
+  double max_steering_angle = 0.461;  ///< [rad], in (0, pi/2)
   double max_speed = 1.5;             ///< forward [m/s], >= 0
   double max_reverse_speed = 0.5;     ///< backward [m/s], >= 0
   double max_acceleration = 1.0;      ///< [m/s^2], > 0

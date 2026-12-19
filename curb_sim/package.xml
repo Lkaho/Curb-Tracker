@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>
     Gazebo Classic simulation of the curb world for closed-loop tests of
-    curb_detection_ros and mpc_controller: a Hunter SE style vehicle with a
+    curb_detection_ros and mpc_controller: an AgileX Hunter 2 with a
     32-beam LiDAR, a small elevation map node and launch files.
   </description>
 

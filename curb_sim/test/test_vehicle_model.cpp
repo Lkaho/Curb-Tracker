@@ -48,7 +48,7 @@ TEST(CommandLimiter, SpeedIsClamped) {
 
 TEST(CommandLimiter, CurvatureIsClampedToTheSteeringLimit) {
   CommandLimiter limiter(VehicleLimits{});
-  const double max_curvature = std::tan(0.6) / 0.55;
+  const double max_curvature = std::tan(0.461) / 0.65;
   EXPECT_NEAR(settle(limiter, {1.0, 10.0}).yaw_rate, max_curvature, kEps);
   EXPECT_NEAR(settle(limiter, {1.0, -10.0}).yaw_rate, -max_curvature, kEps);
 }
@@ -70,10 +70,10 @@ TEST(CommandLimiter, NoTurningInPlace) {
 
 TEST(CommandLimiter, ReverseKeepsTheCurvature) {
   CommandLimiter limiter(VehicleLimits{});
-  // Curvature -1 1/m (yaw rate / speed); speed -0.1 m/s after one step.
-  const VelocityCommand out = limiter.update({-0.3, 0.3}, 0.1);
+  // Curvature -0.5 1/m (yaw rate / speed); speed -0.1 m/s after one step.
+  const VelocityCommand out = limiter.update({-0.3, 0.15}, 0.1);
   EXPECT_NEAR(out.speed, -0.1, kEps);
-  EXPECT_NEAR(out.yaw_rate, 0.1, kEps);
+  EXPECT_NEAR(out.yaw_rate, 0.05, kEps);
 }
 
 TEST(CommandLimiter, NonFiniteValuesCountAsZero) {

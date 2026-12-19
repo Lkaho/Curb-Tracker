@@ -1,5 +1,5 @@
 """
-Start the curb world in Gazebo Classic with the simulated Hunter SE.
+Start the curb world in Gazebo Classic with the simulated Hunter 2.
 
 Usage:
   ros2 launch curb_sim sim.launch.py [gui:=true] [world:=<file>]
@@ -34,7 +34,7 @@ def generate_launch_description():
     sim_time = {'use_sim_time': True}
 
     robot_description = ParameterValue(
-        Command(['xacro ', PathJoinSubstitution([share, 'urdf', 'hunter_se.urdf.xacro']),
+        Command(['xacro ', PathJoinSubstitution([share, 'urdf', 'hunter2.urdf.xacro']),
                  ' lidar_horizontal_samples:=', LaunchConfiguration('lidar_horizontal_samples')]),
         value_type=str)
 
@@ -75,7 +75,7 @@ def generate_launch_description():
             package='gazebo_ros',
             executable='spawn_entity.py',
             output='screen',
-            arguments=['-entity', 'hunter_se', '-topic', 'robot_description',
+            arguments=['-entity', 'hunter2', '-topic', 'robot_description',
                        '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
                        '-z', '0.0', '-Y', LaunchConfiguration('yaw')]),
 

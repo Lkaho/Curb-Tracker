@@ -23,7 +23,7 @@ does): message times are then simulation times, which the video uses.
 The video plays in real time of the simulation (one frame every 1/fps
 seconds). Frame geometry assumes the frames of curb_sim: map_center is 2 m
 ahead of base_link, the crop window and the chassis are those of
-config/curb_detection_sim.yaml and urdf/hunter_se.urdf.xacro.
+config/curb_detection_sim.yaml and urdf/hunter2.urdf.xacro.
 
 Needs matplotlib and ffmpeg. Chinese labels need a CJK font (for example the
 Ubuntu package fonts-wqy-microhei); without one the labels are in English.
@@ -61,7 +61,7 @@ ELEV_RANGE = (-0.02, 0.17)  # odometry-frame heights [m]: road top 0.02, curb to
 FEATURES, CLUSTERED = '/curb_before_filter', '/curb_after_DBSCAN'
 MAP_CENTER_OFFSET = 2.0                    # base_link -> map_center [m]
 CROP = (-2.0, 3.0, -1.5, 1.5)              # crop window in map_center: x0, x1, y0, y1 [m]
-CHASSIS = (-0.313, 0.475, -0.231, 0.231)   # chassis in base_link [m]
+CHASSIS = (-0.444, 0.536, -0.373, 0.373)   # outline of the vehicle in base_link [m]
 STALE = 0.75                               # detection period 0.5 s + margin [s]
 
 CJK_FONTS = ('WenQuanYi Micro Hei', 'WenQuanYi Zen Hei', 'Noto Sans CJK SC', 'Noto Sans CJK JP',

@@ -1,10 +1,12 @@
 # Parameters of the sim_vehicle node of curb_sim.
 /**:
   ros__parameters:
-    # Hunter SE: wheelbase about 0.55 m. The steering limit matches the
-    # deltal/deltau bounds of config/mpc/bounds.json.
-    wheelbase: 0.55
-    max_steering_angle: 0.6
+    # Hunter 2 (AgileX HunterV2 parameters): wheelbase 0.65 m, largest
+    # steering angle of the bicycle model 0.461 rad (0.58 rad at the outer
+    # wheel), top speed 1.5 m/s. The steering limit matches the deltal/deltau
+    # bounds of config/mpc/bounds.json.
+    wheelbase: 0.65
+    max_steering_angle: 0.461
     max_speed: 1.5
     max_reverse_speed: 0.5
     max_acceleration: 1.0

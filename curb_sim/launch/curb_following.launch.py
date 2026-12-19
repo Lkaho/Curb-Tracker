@@ -87,7 +87,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'mpc_config',
             default_value=PathJoinSubstitution([share, 'config', 'mpc', 'config.json']),
-            description='config.json of mpc_controller (car_l = 0.55 m, the simulated vehicle).'),
+            description='config.json of mpc_controller (car_l = 0.65 m, the simulated vehicle).'),
 
         include('curb_sim', 'sim.launch.py', {
             'gui': LaunchConfiguration('gui'),

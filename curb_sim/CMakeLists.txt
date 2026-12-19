@@ -44,7 +44,7 @@ ament_target_dependencies(elevation_map
 target_compile_options(elevation_map PRIVATE -Wall -Wextra)
 
 install(TARGETS sim_vehicle elevation_map RUNTIME DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config launch urdf worlds DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch meshes urdf worlds DESTINATION share/${PROJECT_NAME})
 # Bag to video: ros2 run curb_sim render_video.py <bag> <video>.mp4
 install(PROGRAMS scripts/render_video.py DESTINATION lib/${PROJECT_NAME})
 

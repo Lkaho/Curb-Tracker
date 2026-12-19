@@ -1,0 +1,213 @@
+<?xml version="1.0"?>
+<!--
+  AgileX Hunter 2 for curb_sim.
+
+  Meshes: simplified copies of the hunter2_base meshes of the hunter_sim
+  repository (src/hunter2_base, BSD per its package.xml), in meshes/hunter2;
+  the link frames and joint origins are those of hunter2_base.urdf. Seven of
+  the meshes were decimated to 4,000-30,000 triangles each (17 MB -> 3 MB in
+  all, largest surface deviation 5 mm). The meshes carry no colors; the
+  materials below are chosen here.
+  Dimensions: wheelbase 0.65 m, track 0.605 m, wheel radius 0.165 m (HunterV2
+  parameters of AgileX hunter_ros2); outline x -0.444..0.536, y +-0.373 in
+  base_link, top of the chassis 0.377 m above the ground.
+
+  The LiDAR is not part of hunter2_base. It sits where it sat on the
+  previous simplified Hunter SE of this package, 0.787 m above the ground at
+  base_link + (0.2143, 0, 0.427), on a mast; a 32-beam sensor with a vertical
+  field of view of 40 deg at 10 Hz (as the RS-32 of hunter_sim) with 900
+  instead of 1875 horizontal samples (CPU ray sensor).
+
+  The vehicle is moved kinematically by gazebo_ros_planar_move (gravity is
+  off, the wheels are visual only and neither turn nor steer); sim_vehicle
+  limits the commands like an Ackermann vehicle. The model has no collision
+  geometry: it drives through curbs instead of being pushed onto them (with
+  gravity off it would stay there), so a control failure shows up in the
+  ground-truth pose only. The LiDAR does not see the vehicle either.
+
+  Frames: base_footprint (root, on the ground) -> base_link (0.36 m above,
+  the wheel axle height plus 0.1955 m as in hunter2_base) -> lidar_link,
+  lidar_mount_link and the mesh links of hunter2_base, all fixed.
+-->
+<robot name="hunter2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="lidar_horizontal_samples" default="900"/>
+  <xacro:arg name="lidar_update_rate" default="10"/>
+  <xacro:arg name="lidar_noise_stddev" default="0.008"/>
+
+  <xacro:property name="base_height" value="0.36"/>
+  <xacro:property name="lidar_x" value="0.2143"/>
+  <xacro:property name="lidar_z" value="0.427"/>
+  <xacro:property name="lidar_radius" value="0.057"/>
+  <xacro:property name="lidar_length" value="0.108"/>
+  <xacro:property name="chassis_top" value="0.016"/>
+  <xacro:property name="mount_thickness" value="0.01"/>
+  <xacro:property name="lidar_samples" value="$(arg lidar_horizontal_samples)"/>
+  <xacro:property name="mesh_dir" value="file://$(find curb_sim)/meshes/hunter2"/>
+
+  <link name="base_footprint"/>
+
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${base_height}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Chassis. The inertia is that of a 65 kg box of the vehicle's outline. -->
+  <link name="base_link">
+    <visual>
+      <geometry><mesh filename="${mesh_dir}/base.stl"/></geometry>
+    </visual>
+    <inertial>
+      <origin xyz="0.046 0 -0.171" rpy="0 0 0"/>
+      <mass value="65.0"/>
+      <inertia ixx="3.78" ixy="0" ixz="0" iyy="5.97" iyz="0" izz="8.21"/>
+    </inertial>
+  </link>
+
+  <!-- One fixed visual link of hunter2_base: mesh origin at the link frame. -->
+  <xacro:macro name="part" params="name parent mesh material xyz rpy">
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${name}_link">
+      <visual>
+        <geometry><mesh filename="${mesh_dir}/${mesh}.stl"/></geometry>
+      </visual>
+    </link>
+    <gazebo reference="${name}_link">
+      <material>${material}</material>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Front axle. The meshes of the steering links hold a copy of the wheel
+       and tyre as well (as in hunter2_base); they have the material of the wheels so
+       that the overlapping surfaces look the same. -->
+  <xacro:part name="front_steer_left" parent="base_link" mesh="front_steer_left"
+              material="Gazebo/DarkGrey" xyz="0.37142 0.29199 -0.1955" rpy="1.5708 0 0"/>
+  <xacro:part name="front_left_wheel" parent="front_steer_left_link" mesh="front_left_wheel"
+              material="Gazebo/DarkGrey" xyz="0 0 0" rpy="0 0 0"/>
+  <xacro:part name="front_steer_right" parent="base_link" mesh="front_steer_right"
+              material="Gazebo/DarkGrey" xyz="0.37142 -0.29201 -0.1955" rpy="1.5708 0 0"/>
+  <xacro:part name="front_right_wheel" parent="front_steer_right_link" mesh="front_right_wheel"
+              material="Gazebo/DarkGrey" xyz="0 0 0" rpy="0 0 0"/>
+  <xacro:part name="front_steer" parent="base_link" mesh="front_steer"
+              material="Gazebo/DarkGrey" xyz="0.44792 -1.1431e-05 -0.121" rpy="0 0 0"/>
+
+  <!-- Rear wheels and a small part at the rear of the chassis. -->
+  <xacro:part name="left_rear" parent="base_link" mesh="left_rear"
+              material="Gazebo/DarkGrey" xyz="-0.28 0.29249 -0.19558" rpy="1.5708 0 0"/>
+  <xacro:part name="right_rear" parent="base_link" mesh="right_rear"
+              material="Gazebo/DarkGrey" xyz="-0.28018 -0.29251 -0.19558" rpy="1.5708 0.0026575 0"/>
+  <xacro:part name="rear_wheel" parent="base_link" mesh="rear_wheel"
+              material="Gazebo/DarkGrey" xyz="-0.42408 -1.1431e-05 -0.085581" rpy="0.0032313 0 0"/>
+
+  <!-- LiDAR mount (visual only): a plate on the chassis and a mast up to the
+       sensor housing. -->
+  <joint name="lidar_mount_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_mount_link"/>
+    <origin xyz="${lidar_x} 0 ${chassis_top}" rpy="0 0 0"/>
+  </joint>
+  <link name="lidar_mount_link">
+    <visual>
+      <origin xyz="0 0 ${mount_thickness / 2}" rpy="0 0 0"/>
+      <geometry><box size="0.16 0.16 ${mount_thickness}"/></geometry>
+    </visual>
+    <visual>
+      <origin xyz="0 0 ${(lidar_z - lidar_length / 2 - chassis_top) / 2}" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 ${lidar_z - lidar_length / 2 - chassis_top}"/></geometry>
+    </visual>
+  </link>
+
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="${lidar_x} 0 ${lidar_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Sensor housing of the size of an RS-32, centred on lidar_link. -->
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="${lidar_radius}" length="${lidar_length}"/></geometry>
+    </visual>
+  </link>
+
+  <!-- All links are lumped into base_footprint by the URDF to SDF conversion;
+       each visual keeps the material of its link. -->
+  <gazebo reference="base_footprint">
+    <gravity>false</gravity>
+  </gazebo>
+  <gazebo reference="base_link">
+    <material>Gazebo/Grey</material>
+  </gazebo>
+  <gazebo reference="lidar_mount_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+  <gazebo reference="lidar_link">
+    <material>Gazebo/FlatBlack</material>
+  </gazebo>
+
+  <!-- Kinematic motion: /sim/cmd_vel (forward speed and yaw rate in the vehicle
+       frame) is applied to the model as it is; /sim/ground_truth is the pose of
+       the model in the Gazebo world. sim_vehicle sits between these topics and
+       the controller. -->
+  <gazebo>
+    <plugin name="planar_move" filename="libgazebo_ros_planar_move.so">
+      <ros>
+        <remapping>cmd_vel:=/sim/cmd_vel</remapping>
+        <remapping>odom:=/sim/ground_truth</remapping>
+      </ros>
+      <update_rate>100</update_rate>
+      <publish_rate>50</publish_rate>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>false</publish_odom_tf>
+      <odometry_frame>world</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="lidar_link">
+    <sensor type="ray" name="rs_lidar">
+      <pose>0 0 0 0 0 0</pose>
+      <visualize>false</visualize>
+      <update_rate>$(arg lidar_update_rate)</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>${lidar_samples}</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi - 2 * pi / lidar_samples}</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>32</samples>
+            <resolution>1</resolution>
+            <min_angle>${-20 * pi / 180}</min_angle>
+            <max_angle>${20 * pi / 180}</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.4</min>
+          <max>100.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>$(arg lidar_noise_stddev)</stddev>
+        </noise>
+      </ray>
+      <plugin name="rs_lidar" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <remapping>~/out:=/rs_points</remapping>
+        </ros>
+        <output_type>sensor_msgs/PointCloud2</output_type>
+        <frame_name>lidar_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+</robot>
