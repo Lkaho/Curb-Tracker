@@ -1,0 +1,20 @@
+title: Winding road
+description: >
+  Four bends in a row, to the left and to the right, of 9 m to 18 m radius
+  with short straights in between.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 14]
+  - [arc, 14, 70]
+  - [line, 6]
+  - [arc, 16, -80]
+  - [line, 5]
+  - [arc, 9, 100]
+  - [line, 8]
+  - [arc, 18, -50]
+  - [line, 62]
+spawn_s: 3.0
+goal_s: 109.0
+duration: 114.0
+scenery: {seed: 17}

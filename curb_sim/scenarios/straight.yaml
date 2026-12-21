@@ -1,9 +1,11 @@
 title: Straight road
 description: >
-  70 m of straight curb: the baseline of the other scenarios.
+  A straight curb, followed for 59 m: the baseline of the other scenarios.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
 route:
-  - [line, 70]
+  - [line, 120]
 spawn_s: 3.0
 goal_s: 62.0
-duration: 68.0
+duration: 66.0
 scenery: {seed: 11}

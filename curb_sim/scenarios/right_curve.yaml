@@ -2,11 +2,13 @@ title: Right curve
 description: >
   A 90 degree bend to the right of 15 m radius, with the curb on the outside
   of the bend.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
 route:
   - [line, 15]
   - [arc, 15, -90]
-  - [line, 20]
+  - [line, 70]
 spawn_s: 3.0
 goal_s: 50.0
-duration: 58.0
+duration: 54.0
 scenery: {seed: 13}

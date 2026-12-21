@@ -54,8 +54,8 @@
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>ffmpeg</exec_depend>
   <!-- curb_sim_tools (scenarios, evaluation), scripts/record_frames.py and
-       scripts/render_demo.py; scripts/make_worlds.py --textures also needs
-       Pillow (python3-pil). -->
+       scripts/render_demo.py. Writing the textures again with
+       scripts/make_worlds.py also needs Pillow (python3-pil). -->
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>tf2_ros_py</exec_depend>

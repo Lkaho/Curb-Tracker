@@ -137,7 +137,8 @@ def test_frames_and_angles():
 # scenarios
 
 def test_shipped_scenarios_exist():
-    assert {'straight', 'left_curve', 'right_curve', 's_curve', 'oval'} <= set(NAMES)
+    assert {'straight', 'left_curve', 'right_curve', 's_curve', 'oval', 'winding',
+            'curb_gaps'} <= set(NAMES)
 
 
 @pytest.mark.parametrize('name', NAMES)

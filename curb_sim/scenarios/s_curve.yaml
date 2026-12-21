@@ -2,12 +2,14 @@ title: S-curve
 description: >
   A left bend followed directly by a right bend (25 m radius, 45 degrees
   each): the curvature of the curb changes sign without a straight in between.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
 route:
   - [line, 15]
   - [arc, 25, 45]
   - [arc, 25, -45]
-  - [line, 15]
+  - [line, 65]
 spawn_s: 3.0
 goal_s: 61.0
-duration: 70.0
+duration: 65.0
 scenery: {seed: 14}

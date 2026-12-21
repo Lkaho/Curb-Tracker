@@ -2,8 +2,10 @@ title: Driveway gaps
 description: >
   A straight curb interrupted by three driveways of 1 m, 2 m and 3 m, where
   the roadside is as low as the road.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
 route:
-  - [line, 70]
+  - [line, 120]
 gaps: [[18, 19], [32, 34], [48, 51]]
 spawn_s: 3.0
 goal_s: 62.0

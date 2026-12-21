@@ -2,11 +2,13 @@ title: Left curve
 description: >
   A 90 degree bend to the left of 20 m radius, with the curb on the inside of
   the bend, where it leaves the crop window of the detector first.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
 route:
   - [line, 15]
   - [arc, 20, 90]
-  - [line, 20]
+  - [line, 70]
 spawn_s: 3.0
 goal_s: 58.0
-duration: 66.0
+duration: 62.0
 scenery: {seed: 12}

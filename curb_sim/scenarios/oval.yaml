@@ -10,5 +10,5 @@ route:
 closed: true
 spawn_s: 3.0
 goal_s: 110.0
-duration: 122.0
+duration: 115.0
 scenery: {seed: 15}

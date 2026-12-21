@@ -28,7 +28,7 @@
     </light>
     <model name="ground">
       <static>1</static>
-      <pose>18 -14.5 0 0 0 0</pose>
+      <pose>18 -39.5 0 0 0 0</pose>
       <link name="link">
         <collision name="ground_collision">
           <geometry>
@@ -493,20 +493,20 @@
           </material>
         </visual>
         <collision name="trunk_20_collision">
-          <pose>4.2158 -11.1636 1.2587 0 0 0</pose>
+          <pose>33.9716 -33.0462 1.3529 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1503</radius>
-              <length>2.1773</length>
+              <radius>0.143</radius>
+              <length>2.3659</length>
             </cylinder>
           </geometry>
         </collision>
         <visual name="trunk_20_visual">
-          <pose>4.2158 -11.1636 1.2587 0 0 0</pose>
+          <pose>33.9716 -33.0462 1.3529 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1503</radius>
-              <length>2.1773</length>
+              <radius>0.143</radius>
+              <length>2.3659</length>
             </cylinder>
           </geometry>
           <material>
@@ -516,59 +516,59 @@
           </material>
         </visual>
         <visual name="crown_21_visual">
-          <pose>4.2158 -11.1636 3.1612 0 0 0</pose>
+          <pose>33.9716 -33.0462 3.293 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.4797</radius>
+              <radius>1.3767</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.25 0.46 0.19 1</ambient>
-            <diffuse>0.25 0.46 0.19 1</diffuse>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_22_visual">
-          <pose>4.9211 -10.4051 3.3737 0 0 0</pose>
+          <pose>33.2073 -32.4592 3.1437 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.0062</radius>
+              <radius>0.9361</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.23 0.4232 0.1748 1</ambient>
-            <diffuse>0.23 0.4232 0.1748 1</diffuse>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_23_visual">
-          <pose>3.1874 -11.0397 3.1091 0 0 0</pose>
+          <pose>33.9467 -34.0096 3.4907 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.8582</radius>
+              <radius>0.7985</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.27 0.4968 0.2052 1</ambient>
-            <diffuse>0.27 0.4968 0.2052 1</diffuse>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <collision name="trunk_24_collision">
-          <pose>13.7763 -10.9667 1.2983 0 0 0</pose>
+          <pose>33.9914 -42.6057 1.2381 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1526</radius>
-              <length>2.2565</length>
+              <radius>0.1237</radius>
+              <length>2.1361</length>
             </cylinder>
           </geometry>
         </collision>
         <visual name="trunk_24_visual">
-          <pose>13.7763 -10.9667 1.2983 0 0 0</pose>
+          <pose>33.9914 -42.6057 1.2381 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1526</radius>
-              <length>2.2565</length>
+              <radius>0.1237</radius>
+              <length>2.1361</length>
             </cylinder>
           </geometry>
           <material>
@@ -578,59 +578,59 @@
           </material>
         </visual>
         <visual name="crown_25_visual">
-          <pose>13.7763 -10.9667 3.1342 0 0 0</pose>
+          <pose>33.9914 -42.6057 3.0944 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.2866</radius>
+              <radius>1.4332</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.3 0.47 0.2 1</ambient>
-            <diffuse>0.3 0.47 0.2 1</diffuse>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_26_visual">
-          <pose>13.0835 -10.3912 3.5243 0 0 0</pose>
+          <pose>34.9524 -42.8937 3.1987 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.8749</radius>
+              <radius>0.9746</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.276 0.4324 0.184 1</ambient>
-            <diffuse>0.276 0.4324 0.184 1</diffuse>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_27_visual">
-          <pose>13.7188 -11.8655 3.7171 0 0 0</pose>
+          <pose>33.6587 -41.6593 3.529 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.7462</radius>
+              <radius>0.8313</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.324 0.5076 0.216 1</ambient>
-            <diffuse>0.324 0.5076 0.216 1</diffuse>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <collision name="trunk_28_collision">
-          <pose>16.9419 -11.4289 1.4521 0 0 0</pose>
+          <pose>33.8759 -55.3041 1.2196 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.152</radius>
-              <length>2.5643</length>
+              <radius>0.1619</radius>
+              <length>2.0992</length>
             </cylinder>
           </geometry>
         </collision>
         <visual name="trunk_28_visual">
-          <pose>16.9419 -11.4289 1.4521 0 0 0</pose>
+          <pose>33.8759 -55.3041 1.2196 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.152</radius>
-              <length>2.5643</length>
+              <radius>0.1619</radius>
+              <length>2.0992</length>
             </cylinder>
           </geometry>
           <material>
@@ -640,59 +640,59 @@
           </material>
         </visual>
         <visual name="crown_29_visual">
-          <pose>16.9419 -11.4289 3.6523 0 0 0</pose>
+          <pose>33.8759 -55.3041 3.1784 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.6691</radius>
+              <radius>1.653</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.2 0.4 0.17 1</ambient>
-            <diffuse>0.2 0.4 0.17 1</diffuse>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_30_visual">
-          <pose>15.9419 -10.8246 4.3329 0 0 0</pose>
+          <pose>34.4974 -54.3281 3.3263 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.135</radius>
+              <radius>1.1241</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.184 0.368 0.1564 1</ambient>
-            <diffuse>0.184 0.368 0.1564 1</diffuse>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_31_visual">
-          <pose>17.0418 -12.5929 4.3538 0 0 0</pose>
+          <pose>32.721 -55.3761 3.8525 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.9681</radius>
+              <radius>0.9588</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.216 0.432 0.1836 1</ambient>
-            <diffuse>0.216 0.432 0.1836 1</diffuse>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <collision name="trunk_32_collision">
-          <pose>18.8874 -13.9445 1.4688 0 0 0</pose>
+          <pose>34.3319 -67.792 1.2411 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1558</radius>
-              <length>2.5976</length>
+              <radius>0.1387</radius>
+              <length>2.1421</length>
             </cylinder>
           </geometry>
         </collision>
         <visual name="trunk_32_visual">
-          <pose>18.8874 -13.9445 1.4688 0 0 0</pose>
+          <pose>34.3319 -67.792 1.2411 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.1558</radius>
-              <length>2.5976</length>
+              <radius>0.1387</radius>
+              <length>2.1421</length>
             </cylinder>
           </geometry>
           <material>
@@ -702,59 +702,59 @@
           </material>
         </visual>
         <visual name="crown_33_visual">
-          <pose>18.8874 -13.9445 3.5581 0 0 0</pose>
+          <pose>34.3319 -67.792 3.2344 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.4374</radius>
+              <radius>1.6768</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.2 0.4 0.17 1</ambient>
-            <diffuse>0.2 0.4 0.17 1</diffuse>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_34_visual">
-          <pose>19.8773 -14.1249 3.8779 0 0 0</pose>
+          <pose>35.097 -66.9018 4.0391 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.9774</radius>
+              <radius>1.1402</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.184 0.368 0.1564 1</ambient>
-            <diffuse>0.184 0.368 0.1564 1</diffuse>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_35_visual">
-          <pose>18.4508 -13.038 3.9978 0 0 0</pose>
+          <pose>33.1619 -67.6973 3.6074 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.8337</radius>
+              <radius>0.9726</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.216 0.432 0.1836 1</ambient>
-            <diffuse>0.216 0.432 0.1836 1</diffuse>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <collision name="trunk_36_collision">
-          <pose>18.7797 -20.4758 1.3733 0 0 0</pose>
+          <pose>33.977 -79.5442 1.386 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.138</radius>
-              <length>2.4066</length>
+              <radius>0.1496</radius>
+              <length>2.4321</length>
             </cylinder>
           </geometry>
         </collision>
         <visual name="trunk_36_visual">
-          <pose>18.7797 -20.4758 1.3733 0 0 0</pose>
+          <pose>33.977 -79.5442 1.386 0 0 0</pose>
           <geometry>
             <cylinder>
-              <radius>0.138</radius>
-              <length>2.4066</length>
+              <radius>0.1496</radius>
+              <length>2.4321</length>
             </cylinder>
           </geometry>
           <material>
@@ -764,46 +764,46 @@
           </material>
         </visual>
         <visual name="crown_37_visual">
-          <pose>18.7797 -20.4758 3.4267 0 0 0</pose>
+          <pose>33.977 -79.5442 3.4493 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.5456</radius>
+              <radius>1.5404</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.17 0.35 0.15 1</ambient>
-            <diffuse>0.17 0.35 0.15 1</diffuse>
+            <ambient>0.25 0.46 0.19 1</ambient>
+            <diffuse>0.25 0.46 0.19 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_38_visual">
-          <pose>18.1923 -19.5672 3.4371 0 0 0</pose>
+          <pose>33.8264 -80.612 3.5093 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>1.051</radius>
+              <radius>1.0475</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.1564 0.322 0.138 1</ambient>
-            <diffuse>0.1564 0.322 0.138 1</diffuse>
+            <ambient>0.23 0.4232 0.1748 1</ambient>
+            <diffuse>0.23 0.4232 0.1748 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="crown_39_visual">
-          <pose>18.3907 -21.4854 3.2955 0 0 0</pose>
+          <pose>34.9289 -79.0377 3.4597 0 0 0</pose>
           <geometry>
             <sphere>
-              <radius>0.8965</radius>
+              <radius>0.8935</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0.1836 0.378 0.162 1</ambient>
-            <diffuse>0.1836 0.378 0.162 1</diffuse>
+            <ambient>0.27 0.4968 0.2052 1</ambient>
+            <diffuse>0.27 0.4968 0.2052 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <collision name="trunk_40_collision">
-          <pose>19.0826 -32.0539 1.2489 0 0 0</pose>
+          <pose>7.1042 -10.9174 1.2489 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.1522</radius>
@@ -812,7 +812,7 @@
           </geometry>
         </collision>
         <visual name="trunk_40_visual">
-          <pose>19.0826 -32.0539 1.2489 0 0 0</pose>
+          <pose>7.1042 -10.9174 1.2489 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.1522</radius>
@@ -826,7 +826,7 @@
           </material>
         </visual>
         <visual name="crown_41_visual">
-          <pose>19.0826 -32.0539 3.0344 0 0 0</pose>
+          <pose>7.1042 -10.9174 3.0344 0 0 0</pose>
           <geometry>
             <sphere>
               <radius>1.2846</radius>
@@ -839,7 +839,7 @@
           </material>
         </visual>
         <visual name="crown_42_visual">
-          <pose>18.2165 -32.2957 2.8124 0 0 0</pose>
+          <pose>6.2381 -11.1591 2.8124 0 0 0</pose>
           <geometry>
             <sphere>
               <radius>0.8735</radius>
@@ -852,7 +852,7 @@
           </material>
         </visual>
         <visual name="crown_43_visual">
-          <pose>19.7878 -32.6119 3.1728 0 0 0</pose>
+          <pose>7.8093 -11.4753 3.1728 0 0 0</pose>
           <geometry>
             <sphere>
               <radius>0.7451</radius>
@@ -864,8 +864,566 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="lamp_pole_44_collision">
-          <pose>6.556 2.05 2.92 0 0 0</pose>
+        <collision name="trunk_44_collision">
+          <pose>15.5843 -10.9475 1.171 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1261</radius>
+              <length>2.0021</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_44_visual">
+          <pose>15.5843 -10.9475 1.171 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1261</radius>
+              <length>2.0021</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_45_visual">
+          <pose>15.5843 -10.9475 3.134 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.749</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.25 0.46 0.19 1</ambient>
+            <diffuse>0.25 0.46 0.19 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_46_visual">
+          <pose>15.4389 -9.7319 3.5154 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.1893</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.23 0.4232 0.1748 1</ambient>
+            <diffuse>0.23 0.4232 0.1748 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_47_visual">
+          <pose>14.687 -11.7804 2.879 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.0144</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.27 0.4968 0.2052 1</ambient>
+            <diffuse>0.27 0.4968 0.2052 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_48_collision">
+          <pose>17.9547 -12.4087 1.4621 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1367</radius>
+              <length>2.5842</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_48_visual">
+          <pose>17.9547 -12.4087 1.4621 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1367</radius>
+              <length>2.5842</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_49_visual">
+          <pose>17.9547 -12.4087 3.4432 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.2529</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.25 0.46 0.19 1</ambient>
+            <diffuse>0.25 0.46 0.19 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_50_visual">
+          <pose>18.8159 -12.5742 3.6458 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.8519</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.23 0.4232 0.1748 1</ambient>
+            <diffuse>0.23 0.4232 0.1748 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_51_visual">
+          <pose>17.5816 -11.615 3.6085 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.7267</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.27 0.4968 0.2052 1</ambient>
+            <diffuse>0.27 0.4968 0.2052 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_52_collision">
+          <pose>18.9721 -15.7133 1.1811 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1655</radius>
+              <length>2.0222</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_52_visual">
+          <pose>18.9721 -15.7133 1.1811 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1655</radius>
+              <length>2.0222</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_53_visual">
+          <pose>18.9721 -15.7133 3.0176 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.5007</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_54_visual">
+          <pose>18.9172 -14.6642 3.436 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.0205</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_55_visual">
+          <pose>18.1562 -16.375 3.6094 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.8704</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_56_collision">
+          <pose>18.7972 -25.3767 1.2944 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1344</radius>
+              <length>2.2489</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_56_visual">
+          <pose>18.7972 -25.3767 1.2944 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1344</radius>
+              <length>2.2489</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_57_visual">
+          <pose>18.7972 -25.3767 3.1736 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.3721</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.2 0.4 0.17 1</ambient>
+            <diffuse>0.2 0.4 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_58_visual">
+          <pose>18.2286 -24.6026 2.9357 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.933</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.184 0.368 0.1564 1</ambient>
+            <diffuse>0.184 0.368 0.1564 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_59_visual">
+          <pose>18.5059 -26.292 3.2811 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.7958</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.216 0.432 0.1836 1</ambient>
+            <diffuse>0.216 0.432 0.1836 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_60_collision">
+          <pose>18.6951 -34.2671 1.3799 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1587</radius>
+              <length>2.4199</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_60_visual">
+          <pose>18.6951 -34.2671 1.3799 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1587</radius>
+              <length>2.4199</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_61_visual">
+          <pose>18.6951 -34.2671 3.2785 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.252</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.2 0.4 0.17 1</ambient>
+            <diffuse>0.2 0.4 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_62_visual">
+          <pose>17.8251 -34.1613 3.5142 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.8514</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.184 0.368 0.1564 1</ambient>
+            <diffuse>0.184 0.368 0.1564 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_63_visual">
+          <pose>19.1216 -35.0328 3.3198 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.7262</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.216 0.432 0.1836 1</ambient>
+            <diffuse>0.216 0.432 0.1836 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_64_collision">
+          <pose>18.889 -44.0696 1.2179 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1256</radius>
+              <length>2.0959</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_64_visual">
+          <pose>18.889 -44.0696 1.2179 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1256</radius>
+              <length>2.0959</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_65_visual">
+          <pose>18.889 -44.0696 3.1909 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.6818</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.3 0.47 0.2 1</ambient>
+            <diffuse>0.3 0.47 0.2 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_66_visual">
+          <pose>19.1221 -42.9157 3.2116 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.1436</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.276 0.4324 0.184 1</ambient>
+            <diffuse>0.276 0.4324 0.184 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_67_visual">
+          <pose>17.8189 -44.5602 3.3117 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.9754</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.324 0.5076 0.216 1</ambient>
+            <diffuse>0.324 0.5076 0.216 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_68_collision">
+          <pose>19.073 -52.7198 1.2964 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1638</radius>
+              <length>2.2527</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_68_visual">
+          <pose>19.073 -52.7198 1.2964 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1638</radius>
+              <length>2.2527</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_69_visual">
+          <pose>19.073 -52.7198 3.2317 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.4709</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.3 0.47 0.2 1</ambient>
+            <diffuse>0.3 0.47 0.2 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_70_visual">
+          <pose>20.0643 -52.4414 3.4885 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.0002</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.276 0.4324 0.184 1</ambient>
+            <diffuse>0.276 0.4324 0.184 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_71_visual">
+          <pose>18.2646 -52.0822 3.0707 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.8531</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.324 0.5076 0.216 1</ambient>
+            <diffuse>0.324 0.5076 0.216 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_72_collision">
+          <pose>18.9564 -64.8363 1.4825 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1263</radius>
+              <length>2.625</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_72_visual">
+          <pose>18.9564 -64.8363 1.4825 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1263</radius>
+              <length>2.625</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_73_visual">
+          <pose>18.9564 -64.8363 3.6325 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.5227</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.2 0.4 0.17 1</ambient>
+            <diffuse>0.2 0.4 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_74_visual">
+          <pose>18.969 -63.7705 4.2532 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.0354</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.184 0.368 0.1564 1</ambient>
+            <diffuse>0.184 0.368 0.1564 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_75_visual">
+          <pose>18.0873 -65.4534 3.4876 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.8832</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.216 0.432 0.1836 1</ambient>
+            <diffuse>0.216 0.432 0.1836 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="trunk_76_collision">
+          <pose>18.927 -75.4915 1.2907 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1307</radius>
+              <length>2.2415</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="trunk_76_visual">
+          <pose>18.927 -75.4915 1.2907 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.1307</radius>
+              <length>2.2415</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.36 0.26 0.17 1</ambient>
+            <diffuse>0.36 0.26 0.17 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_77_visual">
+          <pose>18.927 -75.4915 3.3195 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.6509</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.17 0.35 0.15 1</ambient>
+            <diffuse>0.17 0.35 0.15 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_78_visual">
+          <pose>18.3487 -76.492 4.0702 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1.1226</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.1564 0.322 0.138 1</ambient>
+            <diffuse>0.1564 0.322 0.138 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="crown_79_visual">
+          <pose>20.0763 -75.3702 3.5901 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.9575</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.1836 0.378 0.162 1</ambient>
+            <diffuse>0.1836 0.378 0.162 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="lamp_pole_80_collision">
+          <pose>8.6432 2.05 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -873,8 +1431,8 @@
             </cylinder>
           </geometry>
         </collision>
-        <visual name="lamp_pole_44_visual">
-          <pose>6.556 2.05 2.92 0 0 0</pose>
+        <visual name="lamp_pole_80_visual">
+          <pose>8.6432 2.05 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -887,8 +1445,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_arm_45_visual">
-          <pose>6.556 1.35 5.67 0 0 -1.5708</pose>
+        <visual name="lamp_arm_81_visual">
+          <pose>8.6432 1.35 5.67 0 0 -1.5708</pose>
           <geometry>
             <box>
               <size>1.5 0.07 0.07</size>
@@ -900,8 +1458,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_head_46_visual">
-          <pose>6.556 0.6 5.64 0 0 -1.5708</pose>
+        <visual name="lamp_head_82_visual">
+          <pose>8.6432 0.6 5.64 0 0 -1.5708</pose>
           <geometry>
             <box>
               <size>0.55 0.22 0.09</size>
@@ -913,8 +1471,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="lamp_pole_47_collision">
-          <pose>25.1583 -1.3065 2.92 0 0 0</pose>
+        <collision name="lamp_pole_83_collision">
+          <pose>29.3977 -5.8672 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -922,8 +1480,8 @@
             </cylinder>
           </geometry>
         </collision>
-        <visual name="lamp_pole_47_visual">
-          <pose>25.1583 -1.3065 2.92 0 0 0</pose>
+        <visual name="lamp_pole_83_visual">
+          <pose>29.3977 -5.8672 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -936,8 +1494,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_arm_48_visual">
-          <pose>24.7412 -1.8687 5.67 0 0 -2.2091</pose>
+        <visual name="lamp_arm_84_visual">
+          <pose>28.8066 -6.2422 5.67 0 0 -2.5763</pose>
           <geometry>
             <box>
               <size>1.5 0.07 0.07</size>
@@ -949,8 +1507,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_head_49_visual">
-          <pose>24.2944 -2.4711 5.64 0 0 -2.2091</pose>
+        <visual name="lamp_head_85_visual">
+          <pose>28.1733 -6.6439 5.64 0 0 -2.5763</pose>
           <geometry>
             <box>
               <size>0.55 0.22 0.09</size>
@@ -962,8 +1520,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="lamp_pole_50_collision">
-          <pose>32.05 -24.9994 2.92 0 0 0</pose>
+        <collision name="lamp_pole_86_collision">
+          <pose>32.05 -28.2445 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -971,8 +1529,8 @@
             </cylinder>
           </geometry>
         </collision>
-        <visual name="lamp_pole_50_visual">
-          <pose>32.05 -24.9994 2.92 0 0 0</pose>
+        <visual name="lamp_pole_86_visual">
+          <pose>32.05 -28.2445 2.92 0 0 0</pose>
           <geometry>
             <cylinder>
               <radius>0.06</radius>
@@ -985,8 +1543,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_arm_51_visual">
-          <pose>31.35 -24.9994 5.67 0 0 -3.1416</pose>
+        <visual name="lamp_arm_87_visual">
+          <pose>31.35 -28.2445 5.67 0 0 -3.1416</pose>
           <geometry>
             <box>
               <size>1.5 0.07 0.07</size>
@@ -998,8 +1556,8 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="lamp_head_52_visual">
-          <pose>30.6 -24.9994 5.64 0 0 -3.1416</pose>
+        <visual name="lamp_head_88_visual">
+          <pose>30.6 -28.2445 5.64 0 0 -3.1416</pose>
           <geometry>
             <box>
               <size>0.55 0.22 0.09</size>
@@ -1011,79 +1569,114 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="building_53_collision">
-          <pose>7.015 13.6747 3 0 0 0</pose>
+        <collision name="lamp_pole_89_collision">
+          <pose>32.05 -51.2825 2.92 0 0 0</pose>
           <geometry>
-            <box>
-              <size>12 8 6</size>
-            </box>
+            <cylinder>
+              <radius>0.06</radius>
+              <length>5.5</length>
+            </cylinder>
           </geometry>
         </collision>
-        <visual name="roof_54_visual">
-          <pose>7.015 13.6747 6.125 0 0 0</pose>
+        <visual name="lamp_pole_89_visual">
+          <pose>32.05 -51.2825 2.92 0 0 0</pose>
           <geometry>
-            <box>
-              <size>12.5 8.5 0.25</size>
-            </box>
+            <cylinder>
+              <radius>0.06</radius>
+              <length>5.5</length>
+            </cylinder>
           </geometry>
           <material>
-            <ambient>0.3 0.3 0.32 1</ambient>
-            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <ambient>0.22 0.23 0.25 1</ambient>
+            <diffuse>0.22 0.23 0.25 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="building_55_collision">
-          <pose>43.0291 -4.5193 4.5 0 0 -1.213</pose>
+        <visual name="lamp_arm_90_visual">
+          <pose>31.35 -51.2825 5.67 0 0 -3.1416</pose>
           <geometry>
             <box>
-              <size>8 8 9</size>
-            </box>
-          </geometry>
-        </collision>
-        <visual name="roof_56_visual">
-          <pose>43.0291 -4.5193 9.125 0 0 -1.213</pose>
-          <geometry>
-            <box>
-              <size>8.5 8.5 0.25</size>
+              <size>1.5 0.07 0.07</size>
             </box>
           </geometry>
           <material>
-            <ambient>0.3 0.3 0.32 1</ambient>
-            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <ambient>0.22 0.23 0.25 1</ambient>
+            <diffuse>0.22 0.23 0.25 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="building_57_collision">
-          <pose>43.7534 -27.8491 3 0 0 -1.5708</pose>
+        <visual name="lamp_head_91_visual">
+          <pose>30.6 -51.2825 5.64 0 0 -3.1416</pose>
           <geometry>
             <box>
-              <size>12 8 6</size>
-            </box>
-          </geometry>
-        </collision>
-        <visual name="roof_58_visual">
-          <pose>43.7534 -27.8491 6.125 0 0 -1.5708</pose>
-          <geometry>
-            <box>
-              <size>12.5 8.5 0.25</size>
+              <size>0.55 0.22 0.09</size>
             </box>
           </geometry>
           <material>
-            <ambient>0.3 0.3 0.32 1</ambient>
-            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <ambient>0.95 0.93 0.8 1</ambient>
+            <diffuse>0.95 0.93 0.8 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="building_59_collision">
-          <pose>6.5831 -22.97 3 0 0 0</pose>
+        <collision name="lamp_pole_92_collision">
+          <pose>32.05 -74.6679 2.92 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.06</radius>
+              <length>5.5</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="lamp_pole_92_visual">
+          <pose>32.05 -74.6679 2.92 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.06</radius>
+              <length>5.5</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.22 0.23 0.25 1</ambient>
+            <diffuse>0.22 0.23 0.25 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="lamp_arm_93_visual">
+          <pose>31.35 -74.6679 5.67 0 0 -3.1416</pose>
           <geometry>
             <box>
-              <size>12 12 6</size>
+              <size>1.5 0.07 0.07</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.22 0.23 0.25 1</ambient>
+            <diffuse>0.22 0.23 0.25 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <visual name="lamp_head_94_visual">
+          <pose>30.6 -74.6679 5.64 0 0 -3.1416</pose>
+          <geometry>
+            <box>
+              <size>0.55 0.22 0.09</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.95 0.93 0.8 1</ambient>
+            <diffuse>0.95 0.93 0.8 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_95_collision">
+          <pose>5.3716 15.2488 4.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>12 12 9</size>
             </box>
           </geometry>
         </collision>
-        <visual name="roof_60_visual">
-          <pose>6.5831 -22.97 6.125 0 0 0</pose>
+        <visual name="roof_96_visual">
+          <pose>5.3716 15.2488 9.125 0 0 0</pose>
           <geometry>
             <box>
               <size>12.5 12.5 0.25</size>
@@ -1095,19 +1688,19 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <collision name="building_61_collision">
-          <pose>8.4898 -24.082 4.5 0 0 -1.5708</pose>
+        <collision name="building_97_collision">
+          <pose>34.107 7.2357 3 0 0 -0.7099</pose>
           <geometry>
             <box>
-              <size>8 12 9</size>
+              <size>8 8 6</size>
             </box>
           </geometry>
         </collision>
-        <visual name="roof_62_visual">
-          <pose>8.4898 -24.082 9.125 0 0 -1.5708</pose>
+        <visual name="roof_98_visual">
+          <pose>34.107 7.2357 6.125 0 0 -0.7099</pose>
           <geometry>
             <box>
-              <size>8.5 12.5 0.25</size>
+              <size>8.5 8.5 0.25</size>
             </box>
           </geometry>
           <material>
@@ -1116,18 +1709,130 @@
             <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
-        <visual name="facade_b_visual">
+        <collision name="building_99_collision">
+          <pose>45.5609 -22.9635 6 0 0 -1.5708</pose>
           <geometry>
-            <mesh>
-              <uri>model://curb_sim_assets/meshes/right_curve/facade_b.obj</uri>
-            </mesh>
+            <box>
+              <size>16 12 12</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_100_visual">
+          <pose>45.5609 -22.9635 12.125 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>16.5 12.5 0.25</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>model://curb_sim_assets/materials/scripts</uri>
-              <uri>model://curb_sim_assets/materials/textures</uri>
-              <name>CurbSim/FacadeB</name>
-            </script>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_101_collision">
+          <pose>42.7735 -53.1283 4.5 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12 8 9</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_102_visual">
+          <pose>42.7735 -53.1283 9.125 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12.5 8.5 0.25</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_103_collision">
+          <pose>8.7123 -21.5092 4.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>12 12 9</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_104_visual">
+          <pose>8.7123 -21.5092 9.125 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>12.5 12.5 0.25</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_105_collision">
+          <pose>7.2899 -31.3884 4.5 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12 12 9</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_106_visual">
+          <pose>7.2899 -31.3884 9.125 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12.5 12.5 0.25</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_107_collision">
+          <pose>9.5611 -53.4602 3 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>16 8 6</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_108_visual">
+          <pose>9.5611 -53.4602 6.125 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>16.5 8.5 0.25</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
+          </material>
+        </visual>
+        <collision name="building_109_collision">
+          <pose>10.0532 -76.5581 6 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12 8 12</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="roof_110_visual">
+          <pose>10.0532 -76.5581 12.125 0 0 -1.5708</pose>
+          <geometry>
+            <box>
+              <size>12.5 8.5 0.25</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
         <visual name="facade_c_visual">
@@ -1141,6 +1846,34 @@
               <uri>model://curb_sim_assets/materials/scripts</uri>
               <uri>model://curb_sim_assets/materials/textures</uri>
               <name>CurbSim/FacadeC</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="facade_a_visual">
+          <geometry>
+            <mesh>
+              <uri>model://curb_sim_assets/meshes/right_curve/facade_a.obj</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://curb_sim_assets/materials/scripts</uri>
+              <uri>model://curb_sim_assets/materials/textures</uri>
+              <name>CurbSim/FacadeA</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="facade_b_visual">
+          <geometry>
+            <mesh>
+              <uri>model://curb_sim_assets/meshes/right_curve/facade_b.obj</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://curb_sim_assets/materials/scripts</uri>
+              <uri>model://curb_sim_assets/materials/textures</uri>
+              <name>CurbSim/FacadeB</name>
             </script>
           </material>
         </visual>

@@ -37,8 +37,8 @@ def _image(base, shade):
 
 def asphalt(rng):
     grain = rng.standard_normal((SIZE, SIZE))
-    stones = (rng.random((SIZE, SIZE)) > 0.985) * rng.uniform(0.3, 0.9, (SIZE, SIZE))
-    return _image((66, 66, 69), 0.10 * grain + stones + 0.05 * _smooth_noise(rng, 6))
+    stones = (rng.random((SIZE, SIZE)) > 0.988) * rng.uniform(0.25, 0.7, (SIZE, SIZE))
+    return _image((66, 66, 69), 0.075 * grain + stones + 0.04 * _smooth_noise(rng, 6))
 
 
 def concrete(rng):
