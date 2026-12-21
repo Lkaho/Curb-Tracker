@@ -1,0 +1,9 @@
+title: Straight road
+description: >
+  70 m of straight curb: the baseline of the other scenarios.
+route:
+  - [line, 70]
+spawn_s: 3.0
+goal_s: 62.0
+duration: 68.0
+scenery: {seed: 11}

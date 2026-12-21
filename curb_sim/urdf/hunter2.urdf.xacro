@@ -35,6 +35,17 @@
   <xacro:arg name="lidar_horizontal_samples" default="900"/>
   <xacro:arg name="lidar_update_rate" default="10"/>
   <xacro:arg name="lidar_noise_stddev" default="0.008"/>
+  <!-- Chase camera for videos: behind and above the vehicle, looking ahead and
+       down by camera_pitch. Position of the camera in base_link [m]. -->
+  <xacro:arg name="camera" default="false"/>
+  <xacro:arg name="camera_x" default="-4.5"/>
+  <xacro:arg name="camera_y" default="0.0"/>
+  <xacro:arg name="camera_z" default="1.75"/>
+  <xacro:arg name="camera_pitch" default="0.21"/>
+  <xacro:arg name="camera_fov" default="1.05"/>
+  <xacro:arg name="camera_width" default="1280"/>
+  <xacro:arg name="camera_height" default="720"/>
+  <xacro:arg name="camera_rate" default="20"/>
 
   <xacro:property name="base_height" value="0.36"/>
   <xacro:property name="lidar_x" value="0.2143"/>
@@ -210,5 +221,44 @@
       </plugin>
     </sensor>
   </gazebo>
+
+  <!-- Chase camera (camera:=true): /chase_camera/image_raw and camera_info.
+       The camera looks along +x of chase_camera_link. It is rigidly attached,
+       so the image turns with the vehicle. -->
+  <xacro:if value="$(arg camera)">
+    <link name="chase_camera_link"/>
+    <joint name="chase_camera_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="chase_camera_link"/>
+      <origin xyz="$(arg camera_x) $(arg camera_y) $(arg camera_z)"
+              rpy="0 $(arg camera_pitch) 0"/>
+    </joint>
+    <gazebo reference="chase_camera_link">
+      <sensor type="camera" name="chase_camera">
+        <always_on>true</always_on>
+        <update_rate>$(arg camera_rate)</update_rate>
+        <visualize>false</visualize>
+        <camera>
+          <horizontal_fov>$(arg camera_fov)</horizontal_fov>
+          <image>
+            <width>$(arg camera_width)</width>
+            <height>$(arg camera_height)</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>0.3</near>
+            <far>500</far>
+          </clip>
+        </camera>
+        <plugin name="chase_camera" filename="libgazebo_ros_camera.so">
+          <ros>
+            <namespace>/</namespace>
+          </ros>
+          <camera_name>chase_camera</camera_name>
+          <frame_name>chase_camera_link</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+  </xacro:if>
 
 </robot>

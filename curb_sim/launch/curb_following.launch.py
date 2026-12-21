@@ -3,14 +3,24 @@ Closed-loop curb following in simulation: the curb world (sim.launch.py),
 curb_detection_ros and mpc_controller.
 
 Usage:
-  ros2 launch curb_sim curb_following.launch.py [gui:=true] [rviz:=true]
-      [record:=true [bag:=<directory>]]
+  ros2 launch curb_sim curb_following.launch.py [scenario:=<name>] [gui:=true]
+      [rviz:=true] [record:=true [bag:=<directory>]]
+      [camera:=true [frames:=<directory>] [camera_rate:=<Hz>]]
+
+scenario:=<name> runs one of the generated scenarios (see sim.launch.py and
+scenarios/); without it the world is worlds/simple_cross_curb.world (argument
+world) with the start pose of the arguments x, y, z and yaw.
 
 record:=true also records the topics that scripts/render_video.py draws
 (RECORD_TOPICS) with "ros2 bag record --use-sim-time", into bag:=<directory>
 (default: the rosbag2_<date> directory of ros2 bag, in the working
 directory). Render the video afterwards with
   ros2 run curb_sim render_video.py <directory> <video>.mp4
+
+camera:=true adds the chase camera of the vehicle and saves its images as
+JPEG files named by their simulation time [ns] into frames:=<directory>
+(default: frames), for scripts/render_demo.py. See sim.launch.py for what the
+camera needs.
 
 Data flow:
   Gazebo LiDAR /rs_points -> elevation_map -> /elevation_mapping/elevation_map_raw
@@ -30,11 +40,13 @@ from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunch
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 
-# Topics of the record option: the inputs of scripts/render_video.py (the
-# point cloud /rs_points is left out: about 0.5 MB per message).
+# Topics of the record option: the inputs of scripts/render_video.py,
+# scripts/evaluate_run.py and scripts/render_demo.py (the point cloud
+# /rs_points is left out: about 0.5 MB per message).
 RECORD_TOPICS = [
     '/sim/ground_truth', '/odom', '/cmd_vel', '/tracking_path',
     '/elevation_mapping/elevation_map_raw',
@@ -63,6 +75,13 @@ def generate_launch_description():
             launch_arguments=arguments.items())
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'scenario', default_value='',
+            description='Generated scenario (name or YAML file); replaces world, x, y, z, yaw.'),
+        DeclareLaunchArgument(
+            'world',
+            default_value=PathJoinSubstitution([share, 'worlds', 'simple_cross_curb.world']),
+            description='Gazebo world file.'),
         DeclareLaunchArgument('gui', default_value='false', description='Also start gzclient.'),
         DeclareLaunchArgument(
             'rviz', default_value='false',
@@ -71,14 +90,23 @@ def generate_launch_description():
         DeclareLaunchArgument('y', default_value='-3.35', description='Spawn y [m].'),
         DeclareLaunchArgument(
             'z', default_value='0.02',
-            description='Spawn height of base_footprint [m] (top of the road boxes).'),
+            description='Spawn height of base_footprint [m] (top of the road).'),
         DeclareLaunchArgument('yaw', default_value='3.14159265', description='Spawn yaw [rad].'),
         DeclareLaunchArgument(
             'lidar_horizontal_samples', default_value='900',
             description='Horizontal samples of the LiDAR per revolution (CPU cost).'),
         DeclareLaunchArgument(
+            'camera', default_value='false',
+            description='Add the chase camera and save its images (see frames).'),
+        DeclareLaunchArgument(
+            'frames', default_value='frames',
+            description='Directory of the images of the chase camera (camera:=true).'),
+        DeclareLaunchArgument(
+            'camera_rate', default_value='20',
+            description='Images of the chase camera per second of simulation time.'),
+        DeclareLaunchArgument(
             'record', default_value='false',
-            description='Also record RECORD_TOPICS with ros2 bag (for scripts/render_video.py).'),
+            description='Also record RECORD_TOPICS with ros2 bag (for the scripts).'),
         DeclareLaunchArgument(
             'bag', default_value='',
             description='Output directory of the recording (must not exist); empty: the '
@@ -93,6 +121,10 @@ def generate_launch_description():
             description='config.json of mpc_controller (car_l = 0.65 m, the simulated vehicle).'),
 
         include('curb_sim', 'sim.launch.py', {
+            'scenario': LaunchConfiguration('scenario'),
+            'world': LaunchConfiguration('world'),
+            'camera': LaunchConfiguration('camera'),
+            'camera_rate': LaunchConfiguration('camera_rate'),
             'gui': LaunchConfiguration('gui'),
             'x': LaunchConfiguration('x'),
             'y': LaunchConfiguration('y'),
@@ -114,4 +146,11 @@ def generate_launch_description():
             'use_sim_time': 'true',
         }),
         OpaqueFunction(function=_record),
+        Node(
+            package='curb_sim',
+            executable='record_frames.py',
+            output='screen',
+            arguments=[LaunchConfiguration('frames')],
+            parameters=[{'use_sim_time': True}],
+            condition=IfCondition(LaunchConfiguration('camera'))),
     ])

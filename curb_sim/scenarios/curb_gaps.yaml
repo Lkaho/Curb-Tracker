@@ -1,0 +1,11 @@
+title: Driveway gaps
+description: >
+  A straight curb interrupted by three driveways of 1 m, 2 m and 3 m, where
+  the roadside is as low as the road.
+route:
+  - [line, 70]
+gaps: [[18, 19], [32, 34], [48, 51]]
+spawn_s: 3.0
+goal_s: 62.0
+duration: 68.0
+scenery: {seed: 16}

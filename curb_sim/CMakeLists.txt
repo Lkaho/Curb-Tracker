@@ -9,6 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(grid_map_core REQUIRED)
 find_package(rclcpp REQUIRED)
@@ -44,9 +45,18 @@ ament_target_dependencies(elevation_map
 target_compile_options(elevation_map PRIVATE -Wall -Wextra)
 
 install(TARGETS sim_vehicle elevation_map RUNTIME DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config launch meshes urdf worlds DESTINATION share/${PROJECT_NAME})
-# Bag to video: ros2 run curb_sim render_video.py <bag> <video>.mp4
-install(PROGRAMS scripts/render_video.py DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch meshes models scenarios urdf worlds
+  DESTINATION share/${PROJECT_NAME})
+# Scenarios, world generation, evaluation and video rendering (Python).
+ament_python_install_package(curb_sim_tools)
+# ros2 run curb_sim <script> ...; see README.md.
+install(PROGRAMS
+  scripts/evaluate_run.py
+  scripts/make_worlds.py
+  scripts/plot_results.py
+  scripts/record_frames.py
+  scripts/render_video.py
+  DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -57,9 +67,10 @@ if(BUILD_TESTING)
   target_link_libraries(curb_sim_test curb_sim_core)
   target_compile_options(curb_sim_test PRIVATE -Wall -Wextra)
 
-  # scripts/render_video.py; it creates no ROS entities, so it needs no isolation.
+  # Python tests; they create no ROS entities, so they need no isolation.
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_render_video test/test_render_video.py TIMEOUT 120)
+  ament_add_pytest_test(test_tools test/test_tools.py TIMEOUT 120)
 endif()
 
 ament_package()

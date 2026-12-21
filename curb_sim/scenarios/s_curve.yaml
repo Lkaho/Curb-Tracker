@@ -1,0 +1,13 @@
+title: S-curve
+description: >
+  A left bend followed directly by a right bend (25 m radius, 45 degrees
+  each): the curvature of the curb changes sign without a straight in between.
+route:
+  - [line, 15]
+  - [arc, 25, 45]
+  - [arc, 25, -45]
+  - [line, 15]
+spawn_s: 3.0
+goal_s: 61.0
+duration: 70.0
+scenery: {seed: 14}

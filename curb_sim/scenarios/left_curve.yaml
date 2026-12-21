@@ -1,0 +1,12 @@
+title: Left curve
+description: >
+  A 90 degree bend to the left of 20 m radius, with the curb on the inside of
+  the bend, where it leaves the crop window of the detector first.
+route:
+  - [line, 15]
+  - [arc, 20, 90]
+  - [line, 20]
+spawn_s: 3.0
+goal_s: 58.0
+duration: 66.0
+scenery: {seed: 12}

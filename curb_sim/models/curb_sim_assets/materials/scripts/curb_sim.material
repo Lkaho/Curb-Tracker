@@ -1,0 +1,214 @@
+// Materials of the generated curb_sim worlds (scripts/make_worlds.py).
+//
+// The meshes of the worlds carry texture coordinates in metres: divided by 4
+// for the materials that follow the world axes (asphalt, concrete, grass), so
+// their textures cover 4 m x 4 m, and plain metres along and across the road
+// for the curb (one stone per metre) and the pavement (1 m x 1 m of slabs).
+// The walls of the buildings repeat a facade texture every 4 m along the wall
+// and every 3 m of height. The textures are written by
+// scripts/make_worlds.py --textures.
+//
+// Trilinear filtering: anisotropic filtering looks a little sharper on the
+// road far ahead, but makes software rendering more than twice as slow.
+
+material CurbSim/Asphalt
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_asphalt.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/Concrete
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_concrete.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/Curb
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_curb.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/Sidewalk
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_sidewalk.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/Grass
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_grass.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+// The ground plane: 600 m x 600 m with texture coordinates 0..1, so the
+// texture is repeated 150 times (4 m per repeat, as on the verges).
+material CurbSim/GrassGround
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_grass.jpg
+        filtering trilinear
+        scale 0.0066667 0.0066667
+      }
+    }
+  }
+}
+
+material CurbSim/MarkingWhite
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.90 0.90 0.87 1.0
+      diffuse 0.90 0.90 0.87 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+    }
+  }
+}
+
+material CurbSim/MarkingYellow
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.90 0.70 0.13 1.0
+      diffuse 0.90 0.70 0.13 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+    }
+  }
+}
+
+material CurbSim/FacadeA
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_facade_a.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/FacadeB
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_facade_b.jpg
+        filtering trilinear
+      }
+    }
+  }
+}
+
+material CurbSim/FacadeC
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_facade_c.jpg
+        filtering trilinear
+      }
+    }
+  }
+}

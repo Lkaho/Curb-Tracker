@@ -1,0 +1,14 @@
+title: Oval circuit
+description: >
+  A closed circuit around an island: two straights of 20 m joined by half
+  circles of 10 m radius. The vehicle drives one lap and passes its start.
+route:
+  - [line, 20]
+  - [arc, 10, 180]
+  - [line, 20]
+  - [arc, 10, 180]
+closed: true
+spawn_s: 3.0
+goal_s: 110.0
+duration: 122.0
+scenery: {seed: 15}
