@@ -14,6 +14,17 @@ Jiahao Liang, Yuanzhe Wang, Guohao Peng, Zhenyu Wu and Danwei Wang, *IEEE Transa
 
 Curb-Tracker drives a vehicle along the curb of a road. It finds the curb in a LiDAR elevation map, tracks it over time and follows it at a fixed distance with model predictive contouring control. All it needs is a LiDAR and odometry: no prior map, no lane markings and no global route. This repository contains the detector, the controller and a Gazebo simulation for ROS 2 Humble: see the [demos](#demos), [run them yourself](#running-the-demos) or [use the system on your own vehicle](#using-it-on-your-own-vehicle). If you find this repository helpful in your work or research, please cite it using the [citation](#citation) below.
 
+## Motivation
+
+A road sweeper has to work right next to the curb. Most autonomous sweepers still need a person for that: an operator first drives the vehicle along the curb to record a map and waypoints, and the vehicle then repeats the route at a slow, constant speed. Every new or changed road means another recording. Curb-Tracker needs no such preparation: it finds the curb while driving and plans its motion from what it sees.
+
+Two problems stand in the way:
+
+- **Finding the curb reliably.** Curbs differ in height and shape, and grass, trees and poles stand right behind them. Hand-tuned thresholds break when the road changes, while learned detectors need large labelled datasets and a lot of onboard computing power. Curb-Tracker works on a 2.5D elevation map, which combines many sparse LiDAR scans. It measures the height of the curb when it starts instead of relying on a preset value, and uses the curb it has already tracked to tell the real one from other edges.
+- **Driving accurately without being slow.** The vehicle must hold a small distance to the curb without touching it, and still finish the job quickly. Controllers that only minimize the tracking error tend to be slow, and computing a time-optimal trajectory first is too expensive in real time. Curb-Tracker optimizes both at once: the MPCC trades the distance error against the progress along the curb, within the limits of the vehicle.
+
+Lane following does not solve this: it relies on clear, regular lane markings, whereas a curb is irregular and hitting it damages the vehicle.
+
 ## How it works
 
 - **Elevation map.** LiDAR scans are fused into a 10 m × 10 m elevation map with 5 cm cells that moves with the vehicle.
