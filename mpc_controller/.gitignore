@@ -1,0 +1,6 @@
+# Build artifacts must never be committed again (84 were, see R1).
+/build/
+# The repository root ignores *.json; ship the example configuration anyway.
+!/config/example/*.json
+# colcon test imports the Python tests from the source tree.
+__pycache__/

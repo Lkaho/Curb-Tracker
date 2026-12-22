@@ -1,0 +1,22 @@
+{
+  "Xl": -1e5,
+  "Xu": 1e5,
+  "Yl": -1e5,
+  "Yu": 1e5,
+  "phil": -1e5,
+  "phiu": 1e5,
+  "sl": -1e5,
+  "su": 1e5,
+  "vl": 0,
+  "vu": 1.0,
+  "deltal": -0.6,
+  "deltau": 0.6,
+  "vsl": 0,
+  "vsu": 1.0,
+  "al": -1,
+  "au": 1,
+  "dDeltal": -1,
+  "dDeltau": 1,
+  "dVsl": -2,
+  "dVsu": 2
+}

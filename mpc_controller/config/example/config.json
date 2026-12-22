@@ -1,0 +1,10 @@
+{
+  "model_path": "model.json",
+  "cost_path": "cost.json",
+  "bounds_path": "bounds.json",
+  "normalization_path": "normalization.json",
+  "n_sqp": 2,
+  "n_reset": 5,
+  "sqp_mixing": 0.8,
+  "Ts": 0.05
+}

@@ -1,0 +1,7 @@
+{
+  "car_l": 0.98,
+  "R_in": 1.5,
+  "R_out": 0.0,
+  "initial_velocity": 0.3,
+  "vx_zero": 0.1
+}
