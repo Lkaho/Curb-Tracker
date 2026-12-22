@@ -55,7 +55,9 @@ install(PROGRAMS
   scripts/make_worlds.py
   scripts/plot_results.py
   scripts/record_frames.py
+  scripts/render_demo.py
   scripts/render_video.py
+  scripts/stop_after.py
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

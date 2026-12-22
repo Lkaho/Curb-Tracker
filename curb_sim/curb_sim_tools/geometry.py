@@ -135,6 +135,13 @@ def _advance(x, y, yaw, kappa, ds):
             y - (math.cos(end) - math.cos(yaw)) / kappa, end)
 
 
+#: Points that CurbLine.project_many() handles at once.
+PROJECT_BLOCK = 256
+#: Added to the distance within which project_many() looks at segments [m], so
+#: that rounding cannot exclude the segment with the closest point.
+NEAR_MARGIN = 1e-9
+
+
 class CurbLine:
     """
     Polyline with arc length, for nearest-point queries.
@@ -178,7 +185,45 @@ class CurbLine:
     def project_many(self, points):
         """project() of every row of an (N, 2) array, as an (N, 3) array."""
         points = np.asarray(points, dtype=float).reshape(-1, 2)
-        return np.array([self.project(x, y) for x, y in points], dtype=float).reshape(-1, 3)
+        result = np.empty((len(points), 3))
+        # All points of a block against the segments near the block at once;
+        # blocks bound the size of the (points x segments) arrays.
+        for start in range(0, len(points), PROJECT_BLOCK):
+            block = points[start:start + PROJECT_BLOCK]
+            near = self._segments_near(block)
+            a, d = self._a[near], self._d[near]
+            px = block[:, :1] - a[:, 0]
+            py = block[:, 1:] - a[:, 1]
+            t = np.clip((px * d[:, 0] + py * d[:, 1]) / self._len[near] ** 2, 0.0, 1.0)
+            dx, dy = px - t * d[:, 0], py - t * d[:, 1]
+            column = np.argmin(dx * dx + dy * dy, axis=1)
+            row = np.arange(len(block))
+            i = near[column]
+            cross = self._d[i, 0] * py[row, column] - self._d[i, 1] * px[row, column]
+            rows = result[start:start + len(block)]
+            rows[:, 0] = self._s[i] + t[row, column] * self._len[i]
+            rows[:, 1] = np.copysign(np.hypot(dx[row, column], dy[row, column]), cross)
+            rows[:, 2] = np.arctan2(self._d[i, 1], self._d[i, 0])
+        return result
+
+    def _segments_near(self, block):
+        """
+        Indices of the segments that can hold the closest point of a point of
+        the block, in ascending order.
+
+        With c the middle of the block, r the largest distance of its points
+        from c and D(j) the distance of c from segment j: a point p of the block
+        is at most r + min(D) from the line, so the segment with its closest
+        point q has D(j) <= |c - p| + |p - q| <= min(D) + 2 r. For points that
+        are close together (the outline of the vehicle, a detected path) these
+        are a few segments of a long line.
+        """
+        centre = 0.5 * (block.min(axis=0) + block.max(axis=0))
+        radius = np.hypot(block[:, 0] - centre[0], block[:, 1] - centre[1]).max()
+        px, py = centre[0] - self._a[:, 0], centre[1] - self._a[:, 1]
+        t = np.clip((px * self._d[:, 0] + py * self._d[:, 1]) / self._len ** 2, 0.0, 1.0)
+        distance = np.hypot(px - t * self._d[:, 0], py - t * self._d[:, 1])
+        return np.flatnonzero(distance <= distance.min() + 2.0 * radius + NEAR_MARGIN)
 
     def point_at(self, s):
         """Point (x, y) at arc length s (clamped; wrapped on a closed line)."""
@@ -223,3 +268,36 @@ def from_frame(points, pose):
     c, s = math.cos(yaw), math.sin(yaw)
     return np.column_stack((x + c * points[:, 0] - s * points[:, 1],
                             y + s * points[:, 0] + c * points[:, 1]))
+
+
+def offset_polyline(points, distance):
+    """
+    A polyline (N, 2) moved sideways by a distance [m]: to the left of its
+    direction if the distance is positive, to the right if it is negative.
+    Every point moves along the normal of the line there.
+    """
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    if len(points) < 2:
+        raise ValueError('a polyline needs at least two points')
+    tangent = np.gradient(points, axis=0)
+    tangent /= np.maximum(np.hypot(tangent[:, 0], tangent[:, 1]), 1e-9)[:, None]
+    return points + distance * np.column_stack((-tangent[:, 1], tangent[:, 0]))
+
+
+def dash_pieces(points, dash, gap):
+    """
+    The pieces of a polyline (N, 2) that a dashed line draws: dash metres of
+    it, then gap metres left out, and so on from its first point. The last
+    piece ends where the line ends.
+    """
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    if dash <= 0.0 or gap < 0.0:
+        raise ValueError('a dash must be longer than zero and a gap not negative')
+    s = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
+    pieces, start = [], 0.0
+    while start < s[-1]:
+        end = min(start + dash, s[-1])
+        stops = np.concatenate(([start], s[(s > start) & (s < end)], [end]))
+        pieces.append(np.column_stack([np.interp(stops, s, points[:, i]) for i in (0, 1)]))
+        start += dash + gap
+    return pieces

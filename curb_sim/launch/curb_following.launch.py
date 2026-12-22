@@ -6,6 +6,7 @@ Usage:
   ros2 launch curb_sim curb_following.launch.py [scenario:=<name>] [gui:=true]
       [rviz:=true] [record:=true [bag:=<directory>]]
       [camera:=true [frames:=<directory>] [camera_rate:=<Hz>]]
+      [stop_after:=scenario|<seconds>] [chamfer_distance_threshold:=<m>]
 
 scenario:=<name> runs one of the generated scenarios (see sim.launch.py and
 scenarios/); without it the world is worlds/simple_cross_curb.world (argument
@@ -22,6 +23,17 @@ JPEG files named by their simulation time [ns] into frames:=<directory>
 (default: frames), for scripts/render_demo.py. See sim.launch.py for what the
 camera needs.
 
+stop_after:=<seconds> ends the launch when the simulation time reaches that
+many seconds, and stop_after:=scenario when the duration of the scenario is
+over (the vehicle is then past its goal), so that a recorded run ends by
+itself. Without it the launch runs until Ctrl-C.
+
+chamfer_distance_threshold:=<m> runs curb_detection with this value of its
+parameter of the same name instead of the one of the parameter file
+(curb_config); 0.0 switches the comparison with the tracked curb off, so that
+the detector keeps the largest cluster of every frame. For runs that compare
+the two.
+
 Data flow:
   Gazebo LiDAR /rs_points -> elevation_map -> /elevation_mapping/elevation_map_raw
   -> curb_detection -> /tracking_path -> mpc_controller -> /cmd_vel
@@ -34,10 +46,15 @@ curb must be on the left of the vehicle (the default spawn pose of
 sim.launch.py).
 """
 
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            OpaqueFunction)
+from launch.actions import (DeclareLaunchArgument, EmitEvent, ExecuteProcess,
+                            IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler)
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit, OnShutdown
+from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -63,6 +80,69 @@ def _record(context):
         command += ['-o', bag]
     return [ExecuteProcess(cmd=command + RECORD_TOPICS, output='screen',
                            condition=IfCondition(LaunchConfiguration('record')))]
+
+
+def _detection(context):
+    """curb_detection, with the chamfer_distance_threshold of the arguments if one is given."""
+    config = LaunchConfiguration('curb_config').perform(context)
+    threshold = LaunchConfiguration('chamfer_distance_threshold').perform(context)
+    actions = []
+    if threshold:
+        import tempfile
+
+        import yaml
+
+        # A copy of the parameter file with the other value: the node takes its
+        # parameters from one file.
+        with open(config, encoding='utf-8') as stream:
+            parameters = yaml.safe_load(stream)
+        sections = [section['ros__parameters'] for section in parameters.values()
+                    if isinstance(section, dict) and 'ros__parameters' in section]
+        if not sections:
+            raise RuntimeError(f'{config} has no ros__parameters section')
+        for section in sections:
+            section['chamfer_distance_threshold'] = float(threshold)
+        handle, config = tempfile.mkstemp(prefix='curb_detection_', suffix='.yaml')
+        with os.fdopen(handle, 'w', encoding='utf-8') as out:
+            yaml.safe_dump(parameters, out)
+
+        def remove_copy(event, context, path=config):
+            if os.path.isfile(path):
+                os.remove(path)
+
+        actions.append(RegisterEventHandler(OnShutdown(on_shutdown=remove_copy)))
+    actions.append(IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution(
+            [FindPackageShare('curb_detection_ros'), 'launch', 'curb_detection.launch.py'])),
+        launch_arguments={
+            'config': config,
+            'odom_topic': '/odom',
+            'use_sim_time': 'true',
+            'rviz': LaunchConfiguration('rviz'),
+        }.items()))
+    return actions
+
+
+def _stop_after(context):
+    """The node that ends the launch at a simulation time, if one is asked for."""
+    limit = LaunchConfiguration('stop_after').perform(context)
+    if not limit:
+        return []
+    if limit == 'scenario':
+        name = LaunchConfiguration('scenario').perform(context)
+        if not name:
+            raise RuntimeError('stop_after:=scenario needs scenario:=<name>')
+        from curb_sim_tools.scenario import find_scenario
+
+        scenarios = os.path.join(get_package_share_directory('curb_sim'), 'scenarios')
+        limit = repr(float(find_scenario(name, scenarios).duration))
+    else:
+        float(limit)  # anything else must be a number of seconds
+    stop = Node(package='curb_sim', executable='stop_after.py', output='screen',
+                arguments=[limit])
+    return [stop, RegisterEventHandler(OnProcessExit(
+        target_action=stop,
+        on_exit=[EmitEvent(event=Shutdown(reason='the time of stop_after is over'))]))]
 
 
 def generate_launch_description():
@@ -112,9 +192,19 @@ def generate_launch_description():
             description='Output directory of the recording (must not exist); empty: the '
                         'default rosbag2_<date> name of ros2 bag.'),
         DeclareLaunchArgument(
+            'stop_after', default_value='',
+            description='End the launch at this simulation time [s], or with "scenario" '
+                        'when the duration of the scenario is over; empty: run until '
+                        'Ctrl-C.'),
+        DeclareLaunchArgument(
             'curb_config',
             default_value=PathJoinSubstitution([share, 'config', 'curb_detection_sim.yaml']),
             description='Parameter file of curb_detection.'),
+        DeclareLaunchArgument(
+            'chamfer_distance_threshold', default_value='',
+            description='Run curb_detection with this chamfer_distance_threshold [m] instead '
+                        'of the one of curb_config; 0.0: keep the largest cluster of every '
+                        'frame. Empty: as in curb_config.'),
         DeclareLaunchArgument(
             'mpc_config',
             default_value=PathJoinSubstitution([share, 'config', 'mpc', 'config.json']),
@@ -132,12 +222,7 @@ def generate_launch_description():
             'yaw': LaunchConfiguration('yaw'),
             'lidar_horizontal_samples': LaunchConfiguration('lidar_horizontal_samples'),
         }),
-        include('curb_detection_ros', 'curb_detection.launch.py', {
-            'config': LaunchConfiguration('curb_config'),
-            'odom_topic': '/odom',
-            'use_sim_time': 'true',
-            'rviz': LaunchConfiguration('rviz'),
-        }),
+        OpaqueFunction(function=_detection),
         include('mpc_controller', 'run_mpc.launch.py', {
             'odom_topic': '/odom',
             'cmd_topic': '/cmd_vel',
@@ -146,6 +231,7 @@ def generate_launch_description():
             'use_sim_time': 'true',
         }),
         OpaqueFunction(function=_record),
+        OpaqueFunction(function=_stop_after),
         Node(
             package='curb_sim',
             executable='record_frames.py',

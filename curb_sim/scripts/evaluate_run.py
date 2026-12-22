@@ -11,6 +11,8 @@ Writes into the output directory
                   clearance, speed, yaw rate, commands
   detection.csv   one row per /tracking_path message: error of the detected
                   curb against the true one
+  selection.csv   one row per frame of the detector: where the cluster that it
+                  kept lies relative to the true curb
   summary.yaml    the numbers of the evaluation window
 and prints the summary. curb_sim_tools/metrics.py defines every quantity.
 scripts/plot_results.py draws the files.
@@ -23,7 +25,8 @@ import sys
 import yaml
 
 from curb_sim_tools.bag import read_bag
-from curb_sim_tools.metrics import DETECTION_COLUMNS, evaluate, SERIES_COLUMNS, write_csv
+from curb_sim_tools.metrics import (DETECTION_COLUMNS, evaluate, SELECTION_COLUMNS,
+                                     SERIES_COLUMNS, write_csv)
 from curb_sim_tools.scenario import find_scenario
 
 
@@ -43,6 +46,8 @@ def main(argv=None):
         write_csv(os.path.join(args.out, 'series.csv'), SERIES_COLUMNS, result['series'])
         write_csv(os.path.join(args.out, 'detection.csv'), DETECTION_COLUMNS,
                   result['detection'])
+        write_csv(os.path.join(args.out, 'selection.csv'), SELECTION_COLUMNS,
+                  result['selection'])
         with open(os.path.join(args.out, 'summary.yaml'), 'w', encoding='utf-8') as out:
             yaml.safe_dump(summary, out, sort_keys=False)
     for key, value in summary.items():

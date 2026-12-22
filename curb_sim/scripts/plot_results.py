@@ -6,10 +6,22 @@ Draw the evaluation of curb_sim runs (the output of scripts/evaluate_run.py).
 
 results holds one directory per scenario with series.csv, detection.csv and
 summary.yaml. Written to the output directory:
-  <scenario>.png   the route with the driven path, and lateral error, heading
+  <scenario>.png   the route with the driven path, and lateral error (distance
+                   to the curb minus the 0.8 m the controller keeps), heading
                    error, speed and detection error along the curb
   summary.png      the scenarios side by side
   summary.md       the numbers as a Markdown table
+
+Runs of one scenario against each other, for example the same scenario with
+two parameter files of the detector:
+
+  ros2 run curb_sim plot_results.py \
+      --compare "largest cluster=results/off" "history matching=results/on" \
+      --out comparison.png
+
+draws, for every run, where the cluster that the detector kept in each frame
+lies relative to the true curb, and the lateral error of the vehicle. The
+first run gets the colour of the other figures; up to three runs.
 
 Needs matplotlib and PyYAML.
 """
@@ -18,6 +30,7 @@ import argparse
 import math
 import os
 import sys
+import textwrap
 
 import matplotlib
 matplotlib.use('Agg')
@@ -28,15 +41,21 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
-from curb_sim_tools.metrics import read_csv, SETTLE_DISTANCE  # noqa: E402
+from curb_sim_tools.metrics import outcome, read_csv  # noqa: E402
 from curb_sim_tools.scenario import find_scenario, TARGET_DISTANCE  # noqa: E402
 
-# Colors: the first slots of a colorblind-checked categorical palette for the
+# Colors: the first slot of a colorblind-checked categorical palette for the
 # data, neutral inks for everything else.
-BLUE, ORANGE = '#257de0', '#f47230'
+BLUE = '#257de0'
+#: The runs of a comparison, in this order.
+SERIES = (BLUE, '#f47230', '#00b894')
 INK, INK2, GRID, AXIS, SURFACE = '#191919', '#666666', '#e7e7e7', '#c2c2c2', '#ffffff'
 MUTED = '#b9b9b9'          # data outside the evaluation window
 ROAD, ROADSIDE, ARC = '#e9e9e9', '#f4f4f4', '#f3f3f3'
+#: Metres of an open road behind the goal that the route map still shows.
+RUN_OUT = 12.0
+#: Longest line under the title of a scenario figure [characters].
+SUBTITLE_WIDTH = 52
 
 
 def setup_style():
@@ -92,7 +111,9 @@ def gap_spans(scenario, s_min, s_max):
 def draw_map(ax, scenario, series):
     """Top view: road, curb line, driven path, start and goal."""
     route, p = scenario.route, scenario.profile
-    knots = route.knots(arc_step=0.5, line_step=2.0)
+    # An open road goes on behind the goal; only a short piece of that is drawn.
+    s_end = route.length if route.closed else min(route.length, scenario.goal_s + RUN_OUT)
+    knots = route.knots(0.0, s_end, arc_step=0.5, line_step=2.0)
     band = p['curb_width'] + p['sidewalk_width'] + p['verge_width']
 
     def edge(offset):
@@ -110,10 +131,14 @@ def draw_map(ax, scenario, series):
     # The curb line, interrupted at the gaps.
     pieces = [0.0] + [v for gap in scenario.gaps for v in gap] + [route.length]
     for a, b in zip(pieces[::2], pieces[1::2]):
-        line = np.array([route.point(s, 0.0) for s in route.knots(a, b, arc_step=0.5)])
+        if a >= s_end:
+            break
+        line = np.array([route.point(s, 0.0)
+                         for s in route.knots(a, min(b, s_end), arc_step=0.5)])
         ax.plot(line[:, 0], line[:, 1], color=INK, linewidth=1.6, zorder=3)
     window = series['in_window'] > 0.5
-    ax.plot(series['x'], series['y'], color=MUTED, linewidth=2.0, zorder=4)
+    shown = series['s'] <= s_end if not route.closed else np.ones(len(window), bool)
+    ax.plot(series['x'][shown], series['y'][shown], color=MUTED, linewidth=2.0, zorder=4)
     xw, yw = np.where(window, series['x'], np.nan), np.where(window, series['y'], np.nan)
     ax.plot(xw, yw, color=BLUE, linewidth=2.0, zorder=5)
     ax.plot(series['x'][0], series['y'][0], 'o', color=BLUE, markersize=8,
@@ -176,21 +201,23 @@ def plot_scenario(scenario, series, detection, summary, path):
 
     s, window = series['s'], series['in_window'] > 0.5
     draw_map(ax_map, scenario, series)
-    state = 'completed' if summary['completed'] and not summary.get('lost_curb') else 'not completed'
-    ax_map.set_title(f'{scenario.title}', loc='left', fontsize=15, fontweight='bold', pad=22)
-    ax_map.text(0.0, 1.0, f"{state} · {summary.get('window_distance', 0):.0f} m evaluated at "
-                f"{summary.get('speed_mean', 0):.2f} m/s", transform=ax_map.transAxes,
-                ha='left', va='bottom', color=INK2, fontsize=10)
+    # Under the title: how the run went. A long outcome is wrapped, because a
+    # line wider than the column would make the layout shrink the map.
+    evaluated = (f"{summary.get('window_distance', 0):.0f} m evaluated at "
+                 f"{summary.get('speed_mean', 0):.2f} m/s")
+    lines = [f'{outcome(summary)} · {evaluated}']
+    if len(lines[0]) > SUBTITLE_WIDTH:
+        lines = textwrap.wrap(outcome(summary), SUBTITLE_WIDTH) + [evaluated]
+    ax_map.set_title(f'{scenario.title}', loc='left', fontsize=15, fontweight='bold',
+                     pad=8 + 14 * len(lines))
+    ax_map.text(0.0, 1.0, '\n'.join(lines), transform=ax_map.transAxes, ha='left',
+                va='bottom', color=INK2, fontsize=10, linespacing=1.3)
 
-    draw_series(axes[0], s, 100.0 * series['lateral_error'], window,
-                f'lateral error [cm]\n(0 = {TARGET_DISTANCE:g} m from the curb)', 0.0)
+    draw_series(axes[0], s, 100.0 * series['lateral_error'], window, 'lateral error [cm]', 0.0)
     draw_series(axes[1], s, np.degrees(series['heading_error']), window, 'heading error [deg]',
                 0.0)
-    axes[2].plot(s, series['cmd_speed'], color=ORANGE, linewidth=1.5, label='MPC command')
-    axes[2].plot(s, series['speed'], color=BLUE, label='vehicle (ground truth)')
-    axes[2].set_ylabel('speed [m/s]')
+    draw_series(axes[2], s, series['speed'], window, 'speed [m/s]')
     axes[2].set_ylim(0.0, 1.25)
-    axes[2].legend(loc='lower center', ncol=2, fontsize=8.5, handlelength=1.6)
     seen = detection['points'] > 0
     in_window = (detection['s'] >= summary.get('window_start_s', -math.inf)) & (
         detection['s'] <= scenario.goal_s)
@@ -313,31 +340,141 @@ def plot_summary(results, path):
 def summary_table(results):
     """The numbers of the summaries as a Markdown table."""
     head = ('| Scenario | Evaluated | Speed | Lateral error RMS / max | Heading error RMS / max '
-            '| Detection error RMS / max | Path available | Min. clearance | Completed |')
+            '| Detection error RMS / max | Path available | Min. clearance | Outcome |')
     lines = [head, '|' + '---|' * head.count('|', 1)]
     for scenario, _, _, m in results.values():
         if 'lateral_error_rms' not in m:
-            lines.append(f"| {scenario.title} | – | – | – | – | – | – | – | no |")
+            lines.append(f"| {scenario.title} | – | – | – | – | – | – | – | {outcome(m)} |")
             continue
-        done = 'yes' if m['completed'] and not m['lost_curb'] else 'no'
         lines.append(
             f"| {scenario.title} | {m['window_distance']:.0f} m | {m['speed_mean']:.2f} m/s "
             f"| {100 * m['lateral_error_rms']:.1f} / {100 * m['lateral_error_max_abs']:.1f} cm "
             f"| {m['heading_error_rms_deg']:.2f} / {m['heading_error_max_abs_deg']:.2f}° "
             f"| {100 * m['detection_rms']:.1f} / {100 * m['detection_max_abs']:.1f} cm "
-            f"| {100 * m['path_availability']:.0f}% | {m['clearance_min']:.2f} m | {done} |")
+            f"| {100 * m['path_availability']:.0f}% | {m['clearance_min']:.2f} m "
+            f"| {outcome(m)} |")
     return '\n'.join(lines) + '\n'
+
+
+# --------------------------------------------------------------------------
+# Runs of one scenario against each other
+
+def load_run(path):
+    """(scenario, series, selection, summary) of one evaluated run."""
+    with open(os.path.join(path, 'summary.yaml'), encoding='utf-8') as stream:
+        summary = yaml.safe_load(stream)
+    return (find_scenario(summary['scenario']), read_csv(os.path.join(path, 'series.csv')),
+            read_csv(os.path.join(path, 'selection.csv')), summary)
+
+
+def plot_comparison(runs, path):
+    """
+    runs: [(label, scenario, series, selection, summary)] of one scenario.
+    Top: mean offset of the selected cluster from the true curb, one dot per
+    frame of the detector. Bottom: lateral error of the vehicle.
+    """
+    scenario = runs[0][1]
+    if any(run[1].name != scenario.name for run in runs):
+        raise ValueError('the runs of a comparison must be of the same scenario')
+    if len(runs) > len(SERIES):
+        raise ValueError(f'a comparison takes at most {len(SERIES)} runs')
+    fig, (ax_sel, ax_err) = plt.subplots(2, 1, figsize=(13.0, 6.4), dpi=150, sharex=True,
+                                         layout='constrained')
+    s_min = min(float(run[2]['s'].min()) for run in runs)
+    s_max = max(float(run[2]['s'].max()) for run in runs)
+    # Later runs are drawn first, so that the first one lies on top.
+    for colour, (label, _, series, selection, _) in reversed(list(zip(SERIES, runs))):
+        seen = selection['points'] > 0
+        ax_sel.plot(selection['s'][seen], 100.0 * selection['offset_mean'][seen], 'o',
+                    color=colour, markersize=5.0, markeredgecolor=SURFACE, markeredgewidth=0.8)
+        ax_err.plot(series['s'], 100.0 * series['lateral_error'], color=colour)
+
+    references = [(0.0, 'curb line')]
+    if scenario.profile['pavement_drop'] > 0.0:
+        references.append((100.0 * scenario.profile['curb_width'], 'far edge of the kerb'))
+    for value, label in references:
+        ax_sel.axhline(value, color=INK2, linewidth=1.5, linestyle=(0, (4, 2.7)), zorder=1.5)
+        ax_sel.annotate(label, xy=(1.0, value), xycoords=('axes fraction', 'data'),
+                        xytext=(-2, 3), textcoords='offset points', ha='right', va='bottom',
+                        color=INK2, fontsize=8.5)
+    ax_err.axhline(0.0, color=INK2, linewidth=1.5, linestyle=(0, (4, 2.7)), zorder=1.5)
+    ax_sel.set_ylabel('selected cluster:\noffset from the curb line [cm]')
+    ax_err.set_ylabel('lateral error\nof the vehicle [cm]')
+    ax_err.set_xlabel('distance along the curb [m]')
+
+    spans = arc_spans(scenario, s_min, s_max) + gap_spans(scenario, s_min, s_max)
+    for ax in (ax_sel, ax_err):
+        for a, b, _ in spans:
+            ax.axvspan(a, b, color=ARC, zorder=0, linewidth=0)
+        ax.set_xlim(s_min, s_max)
+    for a, b, label in spans:
+        if b - a >= 0.035 * (s_max - s_min) or label != 'gap':
+            ax_sel.annotate(label, xy=(0.5 * (a + b), 1.0), xycoords=('data', 'axes fraction'),
+                            xytext=(0, 3), textcoords='offset points', ha='center',
+                            va='bottom', color=INK2, fontsize=8.5)
+    start = runs[0][4].get('window_start_s')
+    if start is not None:
+        for x, label, align, shift in ((start, 'evaluation starts', 'left', 4),
+                                       (scenario.goal_s, 'goal', 'right', -4)):
+            for ax in (ax_sel, ax_err):
+                ax.axvline(x, color=AXIS, linewidth=1.0, zorder=1)
+            ax_err.annotate(label, xy=(x, 0.0), xycoords=('data', 'axes fraction'),
+                            xytext=(shift, 5), textcoords='offset points', ha=align,
+                            va='bottom', color=INK2, fontsize=8.5)
+    fig.align_ylabels((ax_sel, ax_err))
+
+    def numbers(summary):
+        if 'lateral_error_rms' not in summary:
+            return outcome(summary)
+        return (f"lateral error RMS {100 * summary['lateral_error_rms']:.1f} cm, "
+                f"max {100 * summary['lateral_error_max_abs']:.1f} cm · cluster beside the "
+                f"curb in {summary['selection_off_curb']} of {summary['selection_frames']} "
+                f"frames · {outcome(summary)}")
+
+    handles = [Line2D([], [], color=colour, marker='o', markersize=6, linewidth=2.0,
+                      label=f'{label}:  {numbers(summary)}')
+               for colour, (label, _, _, _, summary) in zip(SERIES, runs)]
+    # Above the arc labels of the upper chart, with the title above it.
+    legend = ax_sel.legend(handles=handles, loc='lower left', bbox_to_anchor=(0.0, 1.09),
+                           ncol=1, fontsize=9.5, handlelength=1.8, borderaxespad=0.0,
+                           borderpad=0.0)
+    ax_sel.annotate(scenario.title, xy=(0.0, 1.0), xycoords=legend, xytext=(0, 8),
+                    textcoords='offset points', ha='left', va='bottom', color=INK,
+                    fontsize=15, fontweight='bold')
+    fig.savefig(path)
+    plt.close(fig)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('results', help='directory with one evaluated run per scenario')
-    parser.add_argument('--out', default='figures', help='output directory (default: figures)')
+    parser.add_argument('results', nargs='?',
+                        help='directory with one evaluated run per scenario')
+    parser.add_argument('--out', default='figures',
+                        help='output directory (default: figures); with --compare the '
+                             'picture to write')
     parser.add_argument('--scenarios', nargs='*',
                         help='directories to draw, in this order (default: all, sorted)')
+    parser.add_argument('--compare', nargs='+', metavar='LABEL=DIRECTORY',
+                        help='draw these evaluated runs of one scenario against each other '
+                             'instead')
     args = parser.parse_args(argv)
 
     setup_style()
+    if args.compare:
+        runs = []
+        for item in args.compare:
+            label, separator, directory = item.partition('=')
+            if not separator or not os.path.isfile(os.path.join(directory, 'selection.csv')):
+                sys.exit(f'--compare takes LABEL=DIRECTORY of an evaluated run, got {item!r}')
+            runs.append((label, *load_run(directory)))
+        path = args.out if args.out.endswith('.png') else os.path.join(args.out,
+                                                                        'comparison.png')
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        plot_comparison(runs, path)
+        print(f'comparison of {len(runs)} runs in {path}')
+        return
+    if not args.results:
+        parser.error('a results directory is needed (or --compare)')
     results = load_results(args.results, args.scenarios)
     if args.scenarios:
         results = {name: results[name] for name in args.scenarios if name in results}

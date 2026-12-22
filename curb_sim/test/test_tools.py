@@ -15,10 +15,11 @@ import pytest
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PACKAGE)
 
-from curb_sim_tools import bag, metrics, world_builder  # noqa: E402
+from curb_sim_tools import bag, geometry, metrics, world_builder  # noqa: E402
 from curb_sim_tools.camera import box_corners, Camera, NEAR, on_ground  # noqa: E402
-from curb_sim_tools.geometry import (CurbLine, from_frame, Route, to_frame,  # noqa: E402
-                                     unwrap_progress, wrap_angle)
+from curb_sim_tools.geometry import (CurbLine, dash_pieces, from_frame,  # noqa: E402
+                                     offset_polyline, Route, to_frame, unwrap_progress,
+                                     wrap_angle)
 from curb_sim_tools.scenario import (load_scenario, Scenario, scenario_names,  # noqa: E402
                                      SPAWN_OFFSET, TARGET_DISTANCE)
 from curb_sim_tools.textures import FACADE_WALLS, SIZE, TEXTURES  # noqa: E402
@@ -111,6 +112,27 @@ def test_curb_line_projection():
         (10 + 10 * math.sin(angle), 10 - 10 * math.cos(angle)), abs=1e-3)
     many = line.project_many([(4.0, 0.7), (4.0, -0.8)])
     assert many.shape == (2, 3) and many[:, 1] == pytest.approx([0.7, -0.8])
+    assert line.project_many(np.zeros((0, 2))).shape == (0, 3)
+
+
+@pytest.mark.parametrize('closed', [False, True])
+def test_project_many_is_project_of_every_point(closed):
+    line = Route(OVAL, closed=True).line(step=0.05) if closed else \
+        Route([('line', 10), ('arc', 10, 90), ('arc', 6, -120)]).line(step=0.05)
+    rng = np.random.default_rng(7)
+    low, high = line.points.min(axis=0) - 3.0, line.points.max(axis=0) + 3.0
+    # Spread over the whole area: more points than one block of project_many, on
+    # both sides of the line, before its start and behind its end.
+    spread = rng.uniform(low, high, size=(3 * geometry.PROJECT_BLOCK + 17, 2))
+    # Close together, as the outline of a vehicle and a detected path are: then
+    # project_many looks at the segments near the group only.
+    groups = [centre + rng.uniform(-1.5, 1.5, size=(20, 2))
+              for centre in rng.uniform(low, high, size=(40, 2))]
+    # On the line, where two segments are equally close.
+    on_line = line.points[::37]
+    for points in [spread, np.concatenate(groups), on_line, on_line[:1]] + groups:
+        one_by_one = np.array([line.project(x, y) for x, y in points])
+        np.testing.assert_allclose(line.project_many(points), one_by_one, rtol=0.0, atol=1e-12)
 
 
 def test_closed_line_and_unwrap():
@@ -133,12 +155,41 @@ def test_frames_and_angles():
     assert wrap_angle(3 * math.pi + 0.1) == pytest.approx(-math.pi + 0.1)
 
 
+def test_offset_polyline():
+    line = np.column_stack((np.linspace(0.0, 5.0, 11), np.zeros(11)))
+    assert offset_polyline(line, 0.8) == pytest.approx(line + [0.0, 0.8])
+    assert offset_polyline(line, -0.8) == pytest.approx(line - [0.0, 0.8])
+    # Right of a left bend of 10 m radius lies the circle of 10.8 m radius.
+    angles = np.linspace(0.0, 1.0, 201)
+    bend = 10.0 * np.column_stack((np.sin(angles), 1.0 - np.cos(angles)))
+    right = offset_polyline(bend, -0.8)
+    assert np.hypot(right[:, 0], right[:, 1] - 10.0) == pytest.approx(10.8, abs=1e-4)
+    with pytest.raises(ValueError):
+        offset_polyline([(0.0, 0.0)], 0.8)
+
+
+def test_dash_pieces():
+    # 3 m with a corner after 1 m; a dash starts every 0.75 m.
+    corner = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0)]
+    pieces = dash_pieces(corner, 0.5, 0.25)
+    assert len(pieces) == 4
+    assert pieces[0] == pytest.approx(np.array([(0.0, 0.0), (0.5, 0.0)]))
+    assert pieces[1] == pytest.approx(np.array([(0.75, 0.0), (1.0, 0.0), (1.0, 0.25)]))
+    assert pieces[3] == pytest.approx(np.array([(1.0, 1.25), (1.0, 1.75)]))
+    # The last dash ends with the line.
+    assert dash_pieces([(0.0, 0.0), (1.0, 0.0)], 0.5, 0.25)[-1] == pytest.approx(
+        np.array([(0.75, 0.0), (1.0, 0.0)]))
+    assert dash_pieces([(2.0, 1.0), (2.0, 1.0)], 0.5, 0.25) == []
+    with pytest.raises(ValueError):
+        dash_pieces(corner, 0.0, 0.25)
+
+
 # --------------------------------------------------------------------------
 # scenarios
 
 def test_shipped_scenarios_exist():
     assert {'straight', 'left_curve', 'right_curve', 's_curve', 'oval', 'winding',
-            'curb_gaps'} <= set(NAMES)
+            'curb_gaps', 'far_edge'} <= set(NAMES)
 
 
 @pytest.mark.parametrize('name', NAMES)
@@ -173,8 +224,12 @@ def test_scenario_validation():
     assert make().goal_s == 50.0
     assert make(profile={'road_width': 5.0}).profile['curb_height'] == 0.15
     assert make().curb_top == pytest.approx(0.17)
+    # By default the pavement is level with the curb; a drop lowers it.
+    assert make().pavement_top == pytest.approx(0.17)
+    assert make(profile={'pavement_drop': 0.15}).pavement_top == pytest.approx(0.02)
     for bad in (dict(profile={'kerb': 1}), dict(spawn_s=60.0), dict(goal_s=80.0),
-                dict(gaps=[[10, 5]]), dict(gaps=[[10, 20], [15, 30]]), dict(gaps=[[40, 55]])):
+                dict(gaps=[[10, 5]]), dict(gaps=[[10, 20], [15, 30]]), dict(gaps=[[40, 55]]),
+                dict(profile={'pavement_drop': 0.2}), dict(profile={'pavement_drop': -0.01})):
         with pytest.raises(ValueError):
             make(**bad)
     gaps = make(gaps=[[10, 12]])
@@ -264,6 +319,40 @@ def test_meshes(name):
     assert ('driveway' in meshes) == bool(sc.gaps)
     markings = np.vstack([meshes['marking_white'].vertices, meshes['marking_yellow'].vertices])
     assert markings[:, 2] == pytest.approx(road_top + world_builder.MARKING_LIFT)
+
+
+def test_pavement_drop_gives_the_curb_a_back_face():
+    def build(**profile):
+        sc = Scenario(name='t', title='T', description='', segments=[('line', 30)],
+                      profile={'curb_width': 0.5, **profile})
+        return sc, world_builder.RoadMesher(sc).build()
+
+    def back_faces(meshes):
+        # Faces of the left curb that look away from the road: the route runs
+        # along +x from the origin, so they lie at y = curb_width, facing +y.
+        mesh = meshes['curb']
+        vertices = np.array(mesh.vertices)
+        return [[vertices[v] for v, _ in face] for face in mesh.faces
+                if mesh.normals[face[0][1]] == pytest.approx((0.0, 1.0, 0.0))
+                and all(vertices[v][1] == pytest.approx(0.5) for v, _ in face)]
+
+    level, meshes = build()
+    assert not back_faces(meshes)
+    for name in ('curb', 'sidewalk', 'verge'):
+        assert np.array(meshes[name].vertices)[:, 2].max() == pytest.approx(level.curb_top)
+
+    kerb, meshes = build(pavement_drop=0.15)
+    heights = np.array(back_faces(meshes))[:, :, 2]
+    assert heights.min() == pytest.approx(kerb.pavement_top)
+    assert heights.max() == pytest.approx(kerb.curb_top)
+    assert np.array(meshes['curb'].vertices)[:, 2].max() == pytest.approx(kerb.curb_top)
+    for name in ('sidewalk', 'verge'):
+        assert np.array(meshes[name].vertices)[:, 2].max() == pytest.approx(kerb.pavement_top)
+    # Trees and street lamps stand on the lowered pavement.
+    trunks = [item for item in world_builder.build_scenery(kerb) if item['name'].startswith('trunk')]
+    assert trunks
+    for trunk in trunks:
+        assert trunk['pose'][2] - 0.5 * trunk['size'][-1] == pytest.approx(kerb.pavement_top)
 
 
 def test_mesh_obj_file(tmp_path):
@@ -364,10 +453,12 @@ def test_textures():
 # --------------------------------------------------------------------------
 # evaluation
 
-def synthetic_run(sc, offset=TARGET_DISTANCE, detection_shift=0.0, laps_s=None, speed=1.0):
+def synthetic_run(sc, offset=TARGET_DISTANCE, detection_shift=0.0, laps_s=None, speed=1.0,
+                  selection_shift=0.0):
     """
     A run that follows the curb line at a constant distance, with a path
-    message every 0.5 s that lies detection_shift behind the true curb line.
+    message every 0.5 s that lies detection_shift behind the true curb line,
+    and with the cluster of the same frame selection_shift behind it.
     """
     route = sc.route
     end = laps_s if laps_s is not None else route.length - 0.5
@@ -377,14 +468,20 @@ def synthetic_run(sc, offset=TARGET_DISTANCE, detection_shift=0.0, laps_s=None, 
     gt = np.column_stack((t, poses, np.full(len(s), speed), np.zeros(len(s))))
     origin = tuple(poses[0])
     odom = np.column_stack((t, to_frame(poses[:, :2], origin), poses[:, 2] - origin[2]))
-    paths = []
+    paths, features, clustered = [], [], []
     for i in range(0, len(s), 25):
         ahead = np.arange(s[i], s[i] + 4.0, 0.05)
         ahead = ahead[ahead < route.length - 0.01] if not route.closed else ahead
         world = np.array([route.point(v, detection_shift) for v in ahead])
         paths.append((t[i], t[i], 'odom', to_frame(world, origin)))
+        # The curb markers are in map_center, 2 m ahead of the vehicle.
+        cluster = to_frame(np.array([route.point(v, selection_shift) for v in ahead[::2]]),
+                           tuple(poses[i])) - (metrics.MAP_CENTER_X, 0.0)
+        clustered.append((t[i], t[i], 'map_center', cluster))
+        features.append((t[i], t[i], 'map_center', np.vstack((cluster, cluster[:3] + 1.0))))
     cmd = np.column_stack((t, np.full(len(s), speed), np.zeros(len(s))))
-    return {'gt': gt, 'odom': odom, 'cmd': cmd, 'path': paths}
+    return {'gt': gt, 'odom': odom, 'cmd': cmd, 'path': paths, 'features': features,
+            'clustered': clustered}
 
 
 def test_evaluate_perfect_run():
@@ -392,6 +489,7 @@ def test_evaluate_perfect_run():
     result = metrics.evaluate(synthetic_run(sc), sc)
     m = result['summary']
     assert m['completed'] and not m['lost_curb']
+    assert metrics.outcome(m) == 'goal reached'
     assert m['window_start_s'] == pytest.approx(sc.spawn_s + metrics.SETTLE_DISTANCE, abs=0.05)
     assert m['finish_time'] == pytest.approx(sc.goal_s - sc.spawn_s, abs=0.05)
     assert m['lateral_error_rms'] < 1e-3 and m['lateral_error_max_abs'] < 2e-3
@@ -436,13 +534,66 @@ def test_evaluate_incomplete_and_lap():
                                                    - metrics.SETTLE_DISTANCE, abs=0.1)
 
 
+def test_evaluate_selected_clusters():
+    sc = scenario('s_curve')
+    run = synthetic_run(sc, selection_shift=0.5)
+    result = metrics.evaluate(run, sc)
+    selection, m = result['selection'], result['summary']
+    assert set(selection) == set(metrics.SELECTION_COLUMNS)
+    assert len(selection['t']) == len(run['clustered'])
+    # Behind the true curb is positive, as for the detection error.
+    assert selection['offset_mean'] == pytest.approx(0.5, abs=2e-3)
+    assert selection['offset_min'] == pytest.approx(0.5, abs=5e-3)
+    assert selection['offset_max'] == pytest.approx(0.5, abs=5e-3)
+    assert np.array_equal(selection['candidates'], selection['points'] + 3)
+    assert selection['s'][0] == pytest.approx(sc.spawn_s, abs=1e-3)
+    assert m['selection_frames'] > 80 and m['selection_none'] == 0
+    assert m['selection_off_curb'] == m['selection_frames']
+
+    # On the curb, within a cell of it and on its other side: not beside it.
+    for shift in (0.0, 0.1, -0.1):
+        on = metrics.evaluate(synthetic_run(sc, selection_shift=shift), sc)['summary']
+        assert on['selection_off_curb'] == 0 and on['selection_frames'] > 80
+
+    # A frame without a selected cluster is counted and has no offset.
+    middle = len(run['clustered']) // 2
+    run['clustered'][middle] = run['clustered'][middle][:3] + (np.zeros((0, 2)),)
+    result = metrics.evaluate(run, sc)
+    assert result['summary']['selection_none'] == 1
+    assert result['summary']['selection_off_curb'] == m['selection_frames'] - 1
+    assert result['selection']['points'][middle] == 0
+    assert math.isnan(result['selection']['offset_mean'][middle])
+
+    # Clusters are expected in the frame of the crop window of curb_sim.
+    run['clustered'][0] = run['clustered'][0][:2] + ('base_link',) + run['clustered'][0][3:]
+    with pytest.raises(ValueError, match='map_center'):
+        metrics.evaluate(run, sc)
+
+
+def test_outcome_in_words():
+    assert metrics.outcome({'completed': False}) == 'goal not reached'
+    assert metrics.outcome({'completed': True}) == 'goal reached'
+    fine = {'completed': True, 'lateral_error_max_abs': 0.07, 'clearance_min': 0.4}
+    assert metrics.outcome(fine) == 'goal reached'
+    assert metrics.outcome(dict(fine, lateral_error_max_abs=0.86)) == (
+        'goal reached, but more than 0.5 m off the line on the way')
+    assert metrics.outcome(dict(fine, lateral_error_max_abs=0.9, clearance_min=-0.1)) == (
+        'goal reached, but more than 0.5 m off the line and over the curb on the way')
+    # Without a goal nothing else is said.
+    assert metrics.outcome(dict(fine, completed=False, clearance_min=-0.1)) == 'goal not reached'
+
+
 def test_evaluate_without_paths():
     sc = scenario('straight')
     run = synthetic_run(sc)
     run['path'] = []
-    m = metrics.evaluate(run, sc)['summary']
+    run['features'], run['clustered'] = [], []
+    result = metrics.evaluate(run, sc)
+    m = result['summary']
     assert m['paths'] == 0 and m['path_availability'] == 0.0
     assert math.isnan(m['detection_rms'])
+    assert m['selection_frames'] == 0 and m['selection_off_curb'] == 0
+    assert all(len(result['selection'][c]) == 0 for c in metrics.SELECTION_COLUMNS)
     with pytest.raises(ValueError):
         metrics.evaluate({**run, 'gt': run['gt'][:1]}, sc)
 

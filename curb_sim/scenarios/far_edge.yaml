@@ -1,0 +1,17 @@
+title: Curb with a far edge
+description: >
+  The S-curve along a kerb of 0.5 m width that stands 0.15 m above the
+  pavement behind it: the far edge of the kerb is a second step, parallel to
+  the first and 0.5 m behind it.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 15]
+  - [arc, 25, 45]
+  - [arc, 25, -45]
+  - [line, 65]
+profile: {curb_width: 0.5, pavement_drop: 0.15}
+spawn_s: 3.0
+goal_s: 61.0
+duration: 65.0
+scenery: {seed: 21}

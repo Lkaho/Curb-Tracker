@@ -41,10 +41,12 @@ TARGET_DISTANCE = 0.8
 PROFILE = {
     'road_top': 0.02,        # road surface above the ground plane; the vehicle spawns on it
     'road_width': 7.0,       # between the two curb lines
-    'curb_height': 0.15,     # curb, pavement and verge above the road surface
+    'curb_height': 0.15,     # curb top above the road surface
     'curb_width': 0.30,
     'sidewalk_width': 2.0,
     'verge_width': 3.7,      # raised grass behind the pavement
+    'pavement_drop': 0.0,    # pavement and verge below the curb top: with a drop
+                             #   the curb is a kerbstone with a second edge behind it
 }
 
 
@@ -69,6 +71,8 @@ class Scenario:
         if unknown:
             raise ValueError(f'{self.name}: unknown profile entries {sorted(unknown)}')
         self.profile = {**PROFILE, **self.profile}
+        if not 0.0 <= self.profile['pavement_drop'] <= self.profile['curb_height']:
+            raise ValueError(f'{self.name}: pavement_drop must be in [0, curb_height]')
         self.route = Route(self.segments, closed=self.closed)
         if not self.goal_s:
             self.goal_s = self.route.length
@@ -87,6 +91,11 @@ class Scenario:
     def curb_top(self):
         """Height of the curb top above the ground plane [m]."""
         return self.profile['road_top'] + self.profile['curb_height']
+
+    @property
+    def pavement_top(self):
+        """Height of the pavement and the verge above the ground plane [m]."""
+        return self.curb_top - self.profile['pavement_drop']
 
     def spawn_pose(self):
         """World pose (x, y, yaw) of base_footprint at the start."""

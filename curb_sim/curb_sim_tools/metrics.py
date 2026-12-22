@@ -20,6 +20,9 @@ Definitions (all in the world frame):
   detection error   signed distance of the points of /tracking_path from the
                     curb line: positive = the detected curb lies behind the
                     true one (away from the road)
+  selection offset  the same signed distance for the points of the cluster
+                    that the detector kept in a frame (/curb_after_DBSCAN),
+                    before anything is fitted or tracked
 
 The numbers of the summary are taken over the evaluation window: from
 SETTLE_DISTANCE after the start (the vehicle starts 0.15 m off its target
@@ -30,24 +33,34 @@ import math
 
 import numpy as np
 
-from curb_sim_tools.bag import latest, odometry_origin
+from curb_sim_tools.bag import latest, odometry_origin, pose_at
 from curb_sim_tools.geometry import from_frame, unwrap_progress, wrap_angle
 from curb_sim_tools.scenario import TARGET_DISTANCE
 
 #: Outline of the vehicle in base_link [m]: x min, x max, y min, y max
 #: (urdf/hunter2.urdf.xacro).
 CHASSIS = (-0.444, 0.536, -0.373, 0.373)
+#: Height of base_link above the road [m] (base_height of the same file).
+BASE_HEIGHT = 0.36
 #: Distance after the start that is not evaluated [m].
 SETTLE_DISTANCE = 10.0
 #: Detection period of config/curb_detection_sim.yaml [s].
 DETECTION_PERIOD = 0.5
 #: A lateral error beyond this counts as having lost the curb [m].
 LOST_ERROR = 0.5
+#: map_center, the frame of the curb markers of the detector, lies this far
+#: ahead of base_link [m] (launch/sim.launch.py).
+MAP_CENTER_X = 2.0
+#: A selected cluster whose mean offset from the curb line is beyond this lies
+#: beside the curb and not on it [m]: two cells of the elevation map.
+OFF_CURB_OFFSET = 0.2
 
 SERIES_COLUMNS = ('t', 's', 'x', 'y', 'yaw', 'distance', 'lateral_error', 'heading_error',
                   'clearance', 'speed', 'yaw_rate', 'cmd_speed', 'cmd_yaw_rate', 'curvature',
                   'in_window')
 DETECTION_COLUMNS = ('t', 's', 'points', 'bias', 'rms', 'max_abs', 'lookahead')
+SELECTION_COLUMNS = ('t', 's', 'candidates', 'points', 'offset_mean', 'offset_min',
+                     'offset_max')
 
 
 def outline_points(n=5):
@@ -77,6 +90,20 @@ def curb_clearance(scenario, line, points):
     return best
 
 
+def outcome(summary):
+    """How a run went, in a few words: for the figures, the table and the video."""
+    if not summary.get('completed'):
+        return 'goal not reached'
+    problems = []
+    if summary.get('lateral_error_max_abs', 0.0) > LOST_ERROR:
+        problems.append(f'more than {LOST_ERROR:g} m off the line')
+    if summary.get('clearance_min', 1.0) < 0.0:
+        problems.append('over the curb')
+    if problems:
+        return 'goal reached, but ' + ' and '.join(problems) + ' on the way'
+    return 'goal reached'
+
+
 def evaluate(run, scenario):
     """
     Evaluates a recording (bag.read_bag) of a scenario.
@@ -88,6 +115,12 @@ def evaluate(run, scenario):
                  (DETECTION_COLUMNS; bias, rms and max_abs of the detection
                  error of its points [m], lookahead = how far ahead of the
                  vehicle the path reaches along the curb [m])
+      selection  dict of arrays, one value per frame of the detector that got
+                 as far as the clustering (SELECTION_COLUMNS; candidates =
+                 curb points before the clustering, points = points of the
+                 selected cluster, 0 if no cluster was selected, offset_* =
+                 mean, smallest and largest selection offset of these points
+                 [m], NaN without points)
       summary    dict of numbers, see the keys below
     """
     gt = run['gt']
@@ -127,6 +160,7 @@ def evaluate(run, scenario):
         cmd_yaw_rate, curvature, window.astype(float))))
 
     detection = _detection(run, scenario, line, gt, progress, t0)
+    selection = _selection(run, line, gt, progress, t0)
 
     summary = {'scenario': scenario.name, 'completed': bool(len(reached)),
                'goal_s': float(scenario.goal_s), 'final_s': float(progress[-1])}
@@ -170,9 +204,18 @@ def evaluate(run, scenario):
             'lookahead_mean': (float(np.nanmean(detection['lookahead'][in_det]))
                                if in_det.any() else float('nan')),
         })
+        in_sel = (selection['t'] + t0 >= tw[0]) & (selection['t'] + t0 <= tw[-1])
+        selected = in_sel & (selection['points'] > 0)
+        summary.update({
+            'selection_frames': int(in_sel.sum()),
+            'selection_none': int((in_sel & (selection['points'] == 0)).sum()),
+            'selection_off_curb': int((np.abs(selection['offset_mean'][selected])
+                                       > OFF_CURB_OFFSET).sum()),
+        })
         if len(reached):
             summary['finish_time'] = float(gt[end, 0] - t0)
-    return {'series': series, 'detection': detection, 'summary': summary}
+    return {'series': series, 'detection': detection, 'selection': selection,
+            'summary': summary}
 
 
 def _detection(run, scenario, line, gt, progress, t0):
@@ -209,6 +252,31 @@ def _detection(run, scenario, line, gt, progress, t0):
     for key in ('bias', 'rms', 'max_abs'):
         detection[key] = np.where(detection['points'] > 0, detection[key], 0.0)
     return detection
+
+
+def _selection(run, line, gt, progress, t0):
+    """The cluster that the detector kept in every frame, see evaluate()."""
+    candidates = {round(stamp, 4): len(points) for _, stamp, _, points in run['features']}
+    rows = []
+    for _, stamp, frame, points in run['clustered']:
+        # The stamp is that of the elevation map of the frame, and the pose of
+        # the vehicle at that time is where the detector had its window.
+        if stamp < gt[0, 0] or stamp > gt[-1, 0]:
+            continue
+        if frame != 'map_center':
+            raise ValueError(f'/curb_after_DBSCAN is in frame {frame!r}; expected the frame '
+                             "'map_center' of curb_sim")
+        i = int(np.clip(np.searchsorted(gt[:, 0], stamp), 0, len(gt) - 1))
+        row = [stamp - t0, progress[i], candidates.get(round(stamp, 4), 0), len(points)]
+        if len(points):
+            world = from_frame(points + (MAP_CENTER_X, 0.0), pose_at(gt, stamp))
+            offset = line.project_many(world)[:, 1]
+            row += [float(offset.mean()), float(offset.min()), float(offset.max())]
+        else:
+            row += [np.nan, np.nan, np.nan]
+        rows.append(row)
+    table = np.array(rows, dtype=float).reshape(-1, len(SELECTION_COLUMNS))
+    return dict(zip(SELECTION_COLUMNS, table.T))
 
 
 def write_csv(path, columns, table):

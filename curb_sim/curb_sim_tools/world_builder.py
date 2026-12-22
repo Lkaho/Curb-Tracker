@@ -6,15 +6,17 @@ Cross-section, by lateral offset from the curb line of the scenario (left
 positive), with the entries of scenario.PROFILE:
 
   [0, curb_width]                      left curb        top = road + curb_height
-  [.., + sidewalk_width]               left pavement    same height
+  [.., + sidewalk_width]               left pavement    curb top - pavement_drop
   [.., + verge_width]                  left verge       same height (raised grass)
   [-road_width, 0]                     road             top = road_top
   mirrored behind -road_width          right curb, pavement and verge
 
-Everything behind a curb is as high as the curb: the detector looks for the
-step between the road and the first raised cell, so the pavement must not drop
-again inside its crop window. In the gaps of the left curb the roadside is
-replaced by a driveway at road height.
+By default everything behind a curb is as high as the curb, so the only step
+that the detector can find is the one between the road and the curb. With a
+pavement_drop the curb is a kerbstone that stands above the pavement: its far
+edge is a second step, parallel to the first, inside the crop window of the
+detector. In the gaps of the left curb the roadside is replaced by a driveway
+at road height.
 
 The meshes are Wavefront OBJ files with texture coordinates in metres divided
 by the tile size of their material; they are used for the visuals and for the
@@ -121,6 +123,7 @@ class RoadMesher:
         p = scenario.profile
         self.road_top = p['road_top']
         self.top = p['road_top'] + p['curb_height']
+        self.back_top = self.top - p['pavement_drop']
         self.curb = p['curb_width']
         self.walk = self.curb + p['sidewalk_width']
         self.band = self.walk + p['verge_width']
@@ -186,17 +189,22 @@ class RoadMesher:
         right (-1) of the road, with end walls where asked.
         """
         base = 0.0 if side > 0 else -self.road_width
-        parts = (('curb', 0.0, self.curb, 'route'), ('sidewalk', self.curb, self.walk, 'route'),
-                 ('verge', self.walk, self.band, 'world'))
-        for name, inner, outer, mode in parts:
+        parts = (('curb', 0.0, self.curb, 'route', self.top),
+                 ('sidewalk', self.curb, self.walk, 'route', self.back_top),
+                 ('verge', self.walk, self.band, 'world', self.back_top))
+        for name, inner, outer, mode, top in parts:
             d0, d1 = sorted((base + side * inner, base + side * outer))
-            self.strip(name, s0, s1, d0, d1, self.top, mode)
+            self.strip(name, s0, s1, d0, d1, top, mode)
             for wanted, s, direction in ((cap_start, s0, -1), (cap_end, s1, +1)):
                 if wanted:
-                    self.cap(name, s, d0, d1, 0.0, self.top, direction, mode)
-        # The face of the curb towards the road and the outer edge of the verge.
+                    self.cap(name, s, d0, d1, 0.0, top, direction, mode)
+        # The face of the curb towards the road, its back above a lower
+        # pavement, and the outer edge of the verge.
         self.wall('curb', s0, s1, base, 0.0, self.top, -side, 'route')
-        self.wall('verge', s0, s1, base + side * self.band, 0.0, self.top, side)
+        if self.back_top < self.top:
+            self.wall('curb', s0, s1, base + side * self.curb, self.back_top, self.top, side,
+                      'route')
+        self.wall('verge', s0, s1, base + side * self.band, 0.0, self.back_top, side)
 
     def left_intervals(self):
         """(s0, s1, wall at s0, wall at s1) of the pieces of the left roadside."""
@@ -234,7 +242,7 @@ class RoadMesher:
             if (ax - cx) * (by - cy) - (ay - cy) * (bx - cx) <= 0.0:
                 raise ValueError(f'{self.scenario.name}: the inside of the loop is not '
                                  'star-shaped; it cannot be filled')
-            corners = [(cx, cy, self.top), (ax, ay, self.top), (bx, by, self.top)]
+            corners = [(cx, cy, self.back_top), (ax, ay, self.back_top), (bx, by, self.back_top)]
             base = len(mesh.vertices)
             mesh.vertices.extend(np.array(c) for c in corners)
             mesh.uvs.extend((c[0] / WORLD_TILE, c[1] / WORLD_TILE) for c in corners)
@@ -315,7 +323,7 @@ def build_scenery(scenario):
     rng = _Random(options['seed'])
     route, p = scenario.route, scenario.profile
     line = scenario.curb_line(step=0.25)
-    top = scenario.curb_top
+    top = scenario.pavement_top
     curb, walk = p['curb_width'], p['curb_width'] + p['sidewalk_width']
     band = walk + p['verge_width']
     road = p['road_width']

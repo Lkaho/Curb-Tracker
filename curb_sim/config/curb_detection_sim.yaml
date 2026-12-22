@@ -23,6 +23,7 @@
     ENABLE_DBSCAN: true
     dbscan_radius: 0.2
     min_p_in_radius: 3
+    chamfer_distance_threshold: 0.15
     distance_threshold: 0.1
     waypoints_sample_interval: 0.05
 
