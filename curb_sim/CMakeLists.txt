@@ -49,7 +49,7 @@ install(DIRECTORY config launch meshes models scenarios urdf worlds
   DESTINATION share/${PROJECT_NAME})
 # Scenarios, world generation, evaluation and video rendering (Python).
 ament_python_install_package(curb_sim_tools)
-# ros2 run curb_sim <script> ...; see README.md.
+# ros2 run curb_sim <script> ...; the usage is at the top of each script.
 install(PROGRAMS
   scripts/evaluate_run.py
   scripts/make_worlds.py

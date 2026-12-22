@@ -4,6 +4,14 @@ bag/
 .ccls-cache/
 *.json
 
+# Package READMEs and development documents: kept locally, not published
+/docs/*.md
+/curb_detection_ros/docs/
+/mpc_controller/docs/
+/curb_detection_ros/README.md
+/curb_sim/README.md
+/mpc_controller/README.md
+
 # Python bytecode
 __pycache__/
 *.pyc

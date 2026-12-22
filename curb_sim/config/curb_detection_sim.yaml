@@ -4,7 +4,7 @@
 # The algorithm values are those of the shipped example file (the former ROS1
 # test_sim launch file); only the frames and the curb reference cell differ.
 # See curb_detection_ros/config/curb_detection.yaml for the meaning of every
-# key and README.md of this package for how the values were chosen.
+# key.
 /**:
   ros__parameters:
     # The elevation map (elevation_map node) and /odom are in the odometry

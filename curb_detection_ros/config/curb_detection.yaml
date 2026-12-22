@@ -22,7 +22,7 @@
 # loaded.
 #
 # The algorithm values are those of the former ROS1 test_sim launch file; the
-# frame ids are the code defaults. See README.md for details.
+# frame ids are the code defaults.
 #
 # Every comment gives the meaning, the unit, the code default (used when the
 # key is not set) and the validation rule.
