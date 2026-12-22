@@ -14,6 +14,8 @@ Jiahao Liang, Yuanzhe Wang, Guohao Peng, Zhenyu Wu and Danwei Wang, *IEEE Transa
 
 Curb-Tracker drives a vehicle along the curb of a road. It finds the curb in a LiDAR elevation map, tracks it over time and follows it at a fixed distance with model predictive contouring control. All it needs is a LiDAR and odometry: no prior map, no lane markings and no global route. This repository contains the detector, the controller and a Gazebo simulation for ROS 2 Humble: see the [demos](#demos), [run them yourself](#running-the-demos) or [use the system on your own vehicle](#using-it-on-your-own-vehicle). If you find this repository helpful in your work or research, please cite it using the [citation](#citation) below.
 
+This is a ROS 2 rework of the system in the paper, not the original code used in its experiments.
+
 ## Motivation
 
 A road sweeper has to work right next to the curb. Most autonomous sweepers still need a person for that: an operator first drives the vehicle along the curb to record a map and waypoints, and the vehicle then repeats the route at a slow, constant speed. Every new or changed road means another recording. Curb-Tracker needs no such preparation: it finds the curb while driving and plans its motion from what it sees.
