@@ -1,0 +1,29 @@
+title: Bend along rough grass
+description: >
+  A curb with rough grass right behind it, up to 5 cm above and below its
+  top, with trees and bushes 0.6 m from the edge, on the outside of one bend
+  and on the inside of the next.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 16]
+  - [arc, 18, -80]
+  - [line, 8]
+  - [arc, 14, 85]
+  - [line, 60]
+profile: {curb_width: 0.25, sidewalk_width: 1.6}
+ground: {grass_relief: 0.05}
+objects:
+  - [tree, 15.0, 0.70]
+  - [bush, 21.0, 0.62]
+  - [tree, 27.0, 0.65]
+  - [tree, 36.0, 0.70]
+  - [bush, 41.0, 0.60]
+  - [bush, 44.0, 0.66]
+  - [tree, 50.0, 0.65]
+  - [tree, 58.0, 0.70]
+  - [bush, 64.0, 0.60]
+spawn_s: 3.0
+goal_s: 80.0
+duration: 85.0
+scenery: {seed: 38, lamps: false}

@@ -14,7 +14,6 @@
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
-  <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>visualization_msgs</depend>
   <depend>grid_map_core</depend>
@@ -25,7 +24,6 @@
   <depend>tf2_ros</depend>
   <depend>tf2_eigen</depend>
   <depend>eigen</depend>
-  <depend>libceres-dev</depend>
   <depend>libpcl-all-dev</depend>
 
   <!-- launch/curb_detection.launch.py; rviz2 is needed only for rviz:=true
@@ -38,6 +36,7 @@
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>launch_testing_ros</test_depend>
+  <test_depend>nav_msgs</test_depend>
   <test_depend>rclpy</test_depend>
   <test_depend>rosgraph_msgs</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>

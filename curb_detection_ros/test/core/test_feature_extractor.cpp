@@ -14,6 +14,7 @@ using curb_detection::classifyCurbCells;
 using curb_detection::collectCurbPoints;
 using curb_detection::CropGrid;
 using curb_detection::CurbPoint;
+using curb_detection::nearestPointPerRow;
 using curb_detection::positions;
 using curb_detection::removeFarEdgePoints;
 
@@ -321,6 +322,46 @@ TEST(RemoveFarEdgePoints, GoesByTheCropCellNotByTheMapCell) {
   EXPECT_EQ(points[0].cell, Eigen::Vector2f(1.0f, 0.f));
   EXPECT_EQ(points[0].position, Eigen::Vector2f(5.f, 0.f));
 }
+
+// ---------------------------------------------------------------------------
+// nearestPointPerRow
+// ---------------------------------------------------------------------------
+
+TEST(NearestPointPerRow, KeepsTheEdgeOnTheSideOfTheVehicle) {
+  // Curb on the left: near edge at y = 0.8, far edge at y = 1.1, unordered.
+  const std::vector<CurbPoint> left = makePoints(
+      {Eigen::Vector2f(2.f, 1.1f), Eigen::Vector2f(1.f, 0.8f), Eigen::Vector2f(2.f, 0.8f),
+       Eigen::Vector2f(1.f, 1.1f), Eigen::Vector2f(3.f, 0.9f)});
+  const std::vector<CurbPoint> nearest = nearestPointPerRow(left);
+  ASSERT_EQ(nearest.size(), 3u);
+  EXPECT_EQ(nearest[0].cell, Eigen::Vector2f(1.f, 0.8f));
+  EXPECT_EQ(nearest[1].cell, Eigen::Vector2f(2.f, 0.8f));
+  EXPECT_EQ(nearest[2].cell, Eigen::Vector2f(3.f, 0.9f));
+  // The point keeps its map cell.
+  EXPECT_EQ(nearest[0].position, centreOf(Eigen::Vector2f(1.f, 0.8f)));
+
+  const std::vector<CurbPoint> right = makePoints(
+      {Eigen::Vector2f(1.f, -1.1f), Eigen::Vector2f(1.f, -0.8f), Eigen::Vector2f(2.f, -0.9f)});
+  const std::vector<CurbPoint> nearest_right = nearestPointPerRow(right);
+  ASSERT_EQ(nearest_right.size(), 2u);
+  EXPECT_EQ(nearest_right[0].cell, Eigen::Vector2f(1.f, -0.8f));
+  EXPECT_EQ(nearest_right[1].cell, Eigen::Vector2f(2.f, -0.9f));
+}
+
+// The side comes from the rearmost row: a curb on the left that crosses the
+// heading of the vehicle in a bend is still seen from the right.
+TEST(NearestPointPerRow, CurbThatCrossesTheHeadingKeepsItsSide) {
+  const std::vector<CurbPoint> points = makePoints(
+      {Eigen::Vector2f(3.f, -0.5f), Eigen::Vector2f(3.f, -0.2f), Eigen::Vector2f(2.f, 0.3f),
+       Eigen::Vector2f(1.f, 0.9f), Eigen::Vector2f(1.f, 0.7f)});
+  const std::vector<CurbPoint> nearest = nearestPointPerRow(points);
+  ASSERT_EQ(nearest.size(), 3u);
+  EXPECT_EQ(nearest[0].cell, Eigen::Vector2f(1.f, 0.7f));
+  EXPECT_EQ(nearest[1].cell, Eigen::Vector2f(2.f, 0.3f));
+  EXPECT_EQ(nearest[2].cell, Eigen::Vector2f(3.f, -0.5f));
+}
+
+TEST(NearestPointPerRow, NoPointsGiveNoPoints) { EXPECT_TRUE(nearestPointPerRow({}).empty()); }
 
 // ---------------------------------------------------------------------------
 // cellCentres, positions

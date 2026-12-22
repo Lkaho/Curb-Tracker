@@ -26,7 +26,7 @@ inline rclcpp::QoS trackingPathQoS() {
   return rclcpp::QoS(rclcpp::KeepLast(1)).reliable().durability_volatile();
 }
 
-/// QoS of the inputs /elevation_mapping/elevation_map_raw and /odom (former queue size 1).
+/// QoS of the input /elevation_mapping/elevation_map_raw (former queue size 1).
 inline rclcpp::QoS inputQoS() {
   return rclcpp::QoS(rclcpp::KeepLast(1)).reliable().durability_volatile();
 }

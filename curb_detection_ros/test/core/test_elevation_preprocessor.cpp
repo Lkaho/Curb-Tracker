@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <random>
 #include <string>
 #include <utility>
@@ -19,9 +20,10 @@ using curb_detection::CropConfig;
 using curb_detection::CropGrid;
 using curb_detection::cropToBaseGrid;
 using curb_detection::ElevationPreprocessor;
+using curb_detection::estimateGround;
+using curb_detection::GroundEstimate;
 using curb_detection::medianFilter;
 using curb_detection::PreprocessConfig;
-using curb_detection::replaceNaN;
 using curb_detection::transformElevationToBase;
 using Status = curb_detection::ElevationPreprocessor::Status;
 
@@ -100,6 +102,10 @@ void expectMatrixEq(const Eigen::MatrixXf& actual, const Eigen::MatrixXf& expect
   ASSERT_EQ(actual.cols(), expected.cols());
   for (int i = 0; i < expected.rows(); ++i) {
     for (int j = 0; j < expected.cols(); ++j) {
+      if (std::isnan(expected(i, j))) {
+        EXPECT_TRUE(std::isnan(actual(i, j))) << "at (" << i << ", " << j << ")";
+        continue;
+      }
       EXPECT_EQ(actual(i, j), expected(i, j)) << "at (" << i << ", " << j << ")";
     }
   }
@@ -116,36 +122,6 @@ TEST(MapHelper, IndexZeroIsThePositiveCorner) {
 }
 
 // ---------------------------------------------------------------------------
-// replaceNaN
-// ---------------------------------------------------------------------------
-
-TEST(ReplaceNaN, ReplacesOnlyNaNWithZero) {
-  Eigen::MatrixXf elevation(2, 3);
-  elevation << 0.5f, kNaN, -0.25f,
-               kNaN, 1.5f, 0.f;
-  replaceNaN(elevation);
-  Eigen::MatrixXf expected(2, 3);
-  expected << 0.5f, 0.f, -0.25f,
-              0.f, 1.5f, 0.f;
-  expectMatrixEq(elevation, expected);
-}
-
-TEST(ReplaceNaN, UsesTheGivenValue) {
-  Eigen::MatrixXf elevation(1, 3);
-  elevation << kNaN, 2.f, kNaN;
-  replaceNaN(elevation, -1.5f);
-  Eigen::MatrixXf expected(1, 3);
-  expected << -1.5f, 2.f, -1.5f;
-  expectMatrixEq(elevation, expected);
-}
-
-TEST(ReplaceNaN, EmptyMatrixIsNoOp) {
-  Eigen::MatrixXf elevation(0, 0);
-  replaceNaN(elevation);
-  EXPECT_EQ(elevation.size(), 0);
-}
-
-// ---------------------------------------------------------------------------
 // transformElevationToBase
 // ---------------------------------------------------------------------------
 
@@ -155,6 +131,15 @@ TEST(TransformElevationToBase, IdentityKeepsHeights) {
   const Eigen::MatrixXf result =
       transformElevationToBase(map, elevation, Eigen::Matrix4f::Identity());
   expectMatrixEq(result, elevation);
+}
+
+TEST(TransformElevationToBase, UnknownHeightStaysUnknown) {
+  grid_map::GridMap map = makeMap(0.1f);
+  map["elevation"](3, 4) = kNaN;
+  const Eigen::MatrixXf result =
+      transformElevationToBase(map, map["elevation"], translation(0.f, 0.f, 0.5f));
+  EXPECT_TRUE(std::isnan(result(3, 4)));
+  EXPECT_FLOAT_EQ(result(3, 5), 0.6f);
 }
 
 TEST(TransformElevationToBase, ZTranslationAddsOffset) {
@@ -206,24 +191,140 @@ TEST(TransformElevationToBase, PitchMixesXIntoHeight) {
 // binarizeHeights
 // ---------------------------------------------------------------------------
 
-TEST(BinarizeHeights, AboveEqualBelowAndNaN) {
-  const float threshold = 0.05f;
-  const float low = -0.1f;
-  Eigen::MatrixXf elevation(1, 5);
-  elevation << 0.2f, threshold, 0.f, kNaN, -0.3f;
-  binarizeHeights(elevation, threshold, low);
-  Eigen::MatrixXf expected(1, 5);
-  expected << threshold, threshold, low, low, low;
+/// Estimate with a deviation; the number of cells is not used by binarizeHeights().
+GroundEstimate makeGround(float height, float deviation) {
+  GroundEstimate ground;
+  ground.height = height;
+  ground.deviation = deviation;
+  ground.cells = 100;
+  return ground;
+}
+
+TEST(BinarizeHeights, CellsOutsideThreeDeviationsAreNotGround) {
+  // The band is 1.0 +- 0.06; lower cells (a drop) are no ground either.
+  Eigen::MatrixXf elevation(1, 6);
+  elevation << 1.f, 1.05f, 0.95f, 1.07f, 0.93f, kNaN;
+  binarizeHeights(elevation, makeGround(1.f, 0.02f), 0.1f);
+  Eigen::MatrixXf expected(1, 6);
+  expected << 1.f, 1.f, 1.f, 1.1f, 1.1f, kNaN;
   expectMatrixEq(elevation, expected);
 }
 
-TEST(BinarizeHeights, JustBelowThresholdIsLow) {
-  const float threshold = 0.05f;
+TEST(BinarizeHeights, BandOfAFlatRoadIsThreeCentimetres) {
+  // Without the lower limit the noise of a flat road would be an obstacle.
+  Eigen::MatrixXf elevation(1, 4);
+  elevation << 0.025f, -0.025f, 0.035f, -0.035f;
+  binarizeHeights(elevation, makeGround(0.f, 0.f), 0.1f);
+  Eigen::MatrixXf expected(1, 4);
+  expected << 0.f, 0.f, 0.1f, 0.1f;
+  expectMatrixEq(elevation, expected);
+}
+
+TEST(BinarizeHeights, BandIsNeverWiderThanTheLargestStep) {
+  // 3 deviations are 0.3 m, more than the curb is high.
   Eigen::MatrixXf elevation(1, 2);
-  elevation << std::nextafter(threshold, 0.f), std::nextafter(threshold, 1.f);
-  binarizeHeights(elevation, threshold, 0.f);
-  EXPECT_EQ(elevation(0, 0), 0.f);
-  EXPECT_EQ(elevation(0, 1), threshold);
+  elevation << 0.09f, 0.15f;
+  binarizeHeights(elevation, makeGround(0.f, 0.1f), 0.1f);
+  Eigen::MatrixXf expected(1, 2);
+  expected << 0.f, 0.1f;
+  expectMatrixEq(elevation, expected);
+}
+
+// ---------------------------------------------------------------------------
+// estimateGround
+// ---------------------------------------------------------------------------
+
+/// Grid of the given heights; row 0 is the far edge, column 0 the left edge.
+CropGrid makeGrid(const Eigen::MatrixXf& heights) {
+  CropGrid grid(static_cast<int>(heights.rows()), static_cast<int>(heights.cols()));
+  for (int i = 0; i < grid.rows(); ++i) {
+    for (int j = 0; j < grid.cols(); ++j) {
+      grid.at(i, j).height = heights(i, j);
+    }
+  }
+  return grid;
+}
+
+constexpr float kMaxStep = 0.1f;
+
+TEST(EstimateGround, MeanAndDeviationOfAFlatRoad) {
+  // Half of the cells 1 cm above, half 1 cm below the mean.
+  Eigen::MatrixXf heights(4, 6);
+  for (int i = 0; i < heights.rows(); ++i) {
+    for (int j = 0; j < heights.cols(); ++j) {
+      heights(i, j) = (i + j) % 2 == 0 ? 0.21f : 0.19f;
+    }
+  }
+  const std::optional<GroundEstimate> ground = estimateGround(makeGrid(heights), kMaxStep);
+  ASSERT_TRUE(ground.has_value());
+  EXPECT_NEAR(ground->height, 0.2, 1e-6);
+  EXPECT_NEAR(ground->deviation, 0.01, 1e-6);
+  EXPECT_EQ(ground->cells, 24);
+}
+
+TEST(EstimateGround, CellsBehindTheFirstStepOfARowAreNotGround) {
+  // Column 4 is the vehicle. Row 0: curb in column 1, a cell at road height
+  // behind it. Row 1: an obstacle in column 6 as well. Row 2: a drop in column 3.
+  Eigen::MatrixXf heights(3, 8);
+  heights << 0.f, 0.15f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
+             0.f, 0.15f, 0.f, 0.f, 0.f, 0.f, 0.3f, 0.f,
+             0.f, 0.f, 0.f, -0.2f, 0.f, 0.f, 0.f, 0.f;
+  const std::optional<GroundEstimate> ground = estimateGround(makeGrid(heights), kMaxStep);
+  ASSERT_TRUE(ground.has_value());
+  EXPECT_EQ(ground->height, 0.f);
+  EXPECT_EQ(ground->deviation, 0.f);
+  EXPECT_EQ(ground->cells, 6 + 4 + 4);
+}
+
+TEST(EstimateGround, SlopeAcrossTheRoadIsGround) {
+  // 5 % over 30 cells of 0.1 m: 0.15 m between the sides, more than kMaxStep,
+  // and a curb of 0.15 m on the higher side.
+  Eigen::MatrixXf heights(5, 30);
+  for (int i = 0; i < heights.rows(); ++i) {
+    for (int j = 0; j < heights.cols(); ++j) {
+      heights(i, j) = -0.005f * static_cast<float>(j) + (j < 4 ? 0.15f : 0.f);
+    }
+  }
+  const std::optional<GroundEstimate> ground = estimateGround(makeGrid(heights), kMaxStep);
+  ASSERT_TRUE(ground.has_value());
+  EXPECT_EQ(ground->cells, 5 * 26);
+}
+
+TEST(EstimateGround, UnknownCellsAreSkipped) {
+  // Row 1 starts at an unknown cell and uses the start of row 2.
+  Eigen::MatrixXf heights(3, 5);
+  heights << 0.2f, 0.f, kNaN, 0.f, 0.f,
+             0.2f, kNaN, kNaN, 0.f, kNaN,
+             0.2f, 0.f, 0.f, 0.f, 0.f;
+  const std::optional<GroundEstimate> ground = estimateGround(makeGrid(heights), kMaxStep);
+  ASSERT_TRUE(ground.has_value());
+  EXPECT_EQ(ground->height, 0.f);
+  EXPECT_EQ(ground->cells, 3 + 1 + 4);
+}
+
+TEST(EstimateGround, RowsWhoseStartIsCoveredAreLeftOut) {
+  // An object covers the column of the vehicle (2) in the nearest row and in
+  // row 1; the curb crosses it in row 0.
+  Eigen::MatrixXf heights(6, 4);
+  heights.setZero();
+  heights.row(0).setConstant(0.15f);
+  heights(1, 2) = 0.4f;
+  heights(5, 2) = 0.4f;
+  const std::optional<GroundEstimate> ground = estimateGround(makeGrid(heights), kMaxStep);
+  ASSERT_TRUE(ground.has_value());
+  EXPECT_EQ(ground->height, 0.f);
+  EXPECT_EQ(ground->cells, 3 * 4);
+}
+
+TEST(EstimateGround, UnknownColumnOfTheVehicleGivesNoEstimate) {
+  EXPECT_FALSE(estimateGround(CropGrid(), kMaxStep).has_value());
+  EXPECT_FALSE(estimateGround(CropGrid(0, 4), kMaxStep).has_value());
+  Eigen::MatrixXf heights = Eigen::MatrixXf::Zero(4, 4);
+  heights.col(2).tail(2).setConstant(kNaN);
+  // Known only in the farther half.
+  EXPECT_FALSE(estimateGround(makeGrid(heights), kMaxStep).has_value());
+  heights(2, 2) = 0.f;
+  EXPECT_TRUE(estimateGround(makeGrid(heights), kMaxStep).has_value());
 }
 
 // ---------------------------------------------------------------------------
@@ -265,6 +366,19 @@ TEST(MedianFilter, EvenBorderWindowTakesUpperMedian) {
   EXPECT_EQ(elevation(0, 1), 4.f);
   // Full window {1, 2, 3, 4, 9, 9, 9, 9, 9}: values[4] = 9.
   EXPECT_EQ(elevation(1, 1), 9.f);
+}
+
+TEST(MedianFilter, UnknownCellsAreFilledInHolesOnly) {
+  Eigen::MatrixXf elevation(5, 6);
+  elevation << 1.f, 1.f, 1.f, 1.f, kNaN, kNaN,
+               1.f, kNaN, 1.f, 1.f, kNaN, kNaN,
+               1.f, 1.f, 2.f, 1.f, kNaN, kNaN,
+               1.f, 1.f, 1.f, 1.f, kNaN, kNaN,
+               1.f, 1.f, 1.f, 1.f, kNaN, kNaN;
+  medianFilter(elevation, 3);
+  Eigen::MatrixXf expected = Eigen::MatrixXf::Ones(5, 6);
+  expected.rightCols(2).setConstant(kNaN);
+  expectMatrixEq(elevation, expected);
 }
 
 TEST(MedianFilter, KernelSizeOneIsIdentity) {
@@ -520,7 +634,6 @@ TEST(CropToBaseGrid, NonPositiveResolutionFails) {
 // ---------------------------------------------------------------------------
 
 constexpr float kGround = -0.02f;
-constexpr float kCurb = 0.15f;
 
 PreprocessConfig makeConfig() {
   PreprocessConfig config;
@@ -528,17 +641,20 @@ PreprocessConfig makeConfig() {
   return config;
 }
 
-/// Step map: kCurb where the cell centre has y > 1 m, kGround elsewhere, plus a
-/// 0.4 m obstacle at map cell (40, 35). Reference cell (30, 5) is at y = 4.45 m.
-grid_map::GridMap makeStepMap() {
-  grid_map::GridMap map = makeMap(kGround);
+/// Largest step of the ground with the default wheel diameter.
+const float kDefaultStep = static_cast<float>(0.3 * 0.33);
+
+/// Step map: @p ground + 0.17 where the cell centre has y > 1 m, @p ground
+/// elsewhere, plus a 0.4 m obstacle at map cell (40, 35), which is on the curb.
+grid_map::GridMap makeStepMap(float ground = kGround) {
+  grid_map::GridMap map = makeMap(ground);
   Eigen::MatrixXf& elevation = map["elevation"];
   for (int i = 0; i < elevation.rows(); ++i) {
     for (int j = 0; j < elevation.cols(); ++j) {
       grid_map::Position position;
       map.getPosition(grid_map::Index(i, j), position);
       if (position.y() > 1.0) {
-        elevation(i, j) = kCurb;
+        elevation(i, j) = ground + 0.17f;
       }
     }
   }
@@ -546,128 +662,131 @@ grid_map::GridMap makeStepMap() {
   return map;
 }
 
-/// A map position inside the ground area, away from cell borders.
-const Eigen::Vector2d kRobotInside(1.03, -2.07);
-
-TEST(ElevationPreprocessor, DeterminesReferenceAndBinarizes) {
-  const grid_map::GridMap map = makeStepMap();
-  ElevationPreprocessor preprocessor(makeConfig());
-  EXPECT_FALSE(preprocessor.heightReference().has_value());
-
-  ElevationPreprocessor::Output output;
-  ASSERT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), kRobotInside, output),
-            Status::kOk);
-
-  ASSERT_TRUE(preprocessor.heightReference().has_value());
-  EXPECT_EQ(preprocessor.heightReference()->curb, kCurb);
-  EXPECT_EQ(preprocessor.heightReference()->ground, kGround);
-
-  // elevation_local: base-frame heights before binarization (identity: the map itself).
-  expectMatrixEq(output.elevation_local, map["elevation"]);
-
-  // Threshold = float(curb - 0.1), computed in double.
-  const float threshold = static_cast<float>(kCurb - 0.1);
-  ASSERT_EQ(output.crop_grid.rows(), 50);
-  ASSERT_EQ(output.crop_grid.cols(), 40);
-  for (int i = 0; i < output.crop_grid.rows(); ++i) {
-    for (int j = 0; j < output.crop_grid.cols(); ++j) {
-      const auto& cell = output.crop_grid.at(i, j);
-      // The straight step survives the median filter; the obstacle is clipped to the threshold.
-      const float expected = cell.position.y() > 1.0f ? threshold : kGround;
-      EXPECT_EQ(cell.height, expected) << "at (" << i << ", " << j << ")";
+/// Expects the crop grid of makeStepMap(): @p ground on the road, one step above it on the curb.
+void expectBinarizedStep(const CropGrid& grid, float ground, float step) {
+  ASSERT_EQ(grid.rows(), 50);
+  ASSERT_EQ(grid.cols(), 40);
+  for (int i = 0; i < grid.rows(); ++i) {
+    for (int j = 0; j < grid.cols(); ++j) {
+      const auto& cell = grid.at(i, j);
+      const float expected = cell.position.y() > 1.0f ? ground + step : ground;
+      EXPECT_FLOAT_EQ(cell.height, expected) << "at (" << i << ", " << j << ")";
     }
   }
 }
 
-TEST(ElevationPreprocessor, ReferenceUsesBaseFrameHeights) {
+TEST(ElevationPreprocessor, BinarizesAroundTheEstimatedGround) {
   const grid_map::GridMap map = makeStepMap();
-  ElevationPreprocessor preprocessor(makeConfig());
+  const ElevationPreprocessor preprocessor(makeConfig());
   ElevationPreprocessor::Output output;
-  ASSERT_EQ(preprocessor.process(map, translation(0.f, 0.f, 0.5f), kRobotInside, output),
-            Status::kOk);
-  ASSERT_TRUE(preprocessor.heightReference().has_value());
-  EXPECT_FLOAT_EQ(preprocessor.heightReference()->curb, kCurb + 0.5f);
-  EXPECT_FLOAT_EQ(preprocessor.heightReference()->ground, kGround + 0.5f);
-  EXPECT_FLOAT_EQ(output.elevation_local(30, 5), kCurb + 0.5f);
-}
+  ASSERT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), output), Status::kOk);
 
-TEST(ElevationPreprocessor, ReferenceIsDeterminedOnlyOnce) {
-  grid_map::GridMap map = makeStepMap();
-  ElevationPreprocessor preprocessor(makeConfig());
-  ElevationPreprocessor::Output output;
-
-  // 1. Robot outside the map: no reference, but elevation_local is filled.
-  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), Eigen::Vector2d(20.0, 20.0),
-                                 output),
-            Status::kReferenceUnavailable);
-  EXPECT_FALSE(preprocessor.heightReference().has_value());
+  ASSERT_TRUE(output.ground.has_value());
+  EXPECT_FLOAT_EQ(output.ground->height, kGround);
+  EXPECT_NEAR(output.ground->deviation, 0.f, 1e-6f);
+  // 50 rows of 3 m between the right edge of the window and the curb.
+  EXPECT_EQ(output.ground->cells, 50 * 30);
+  // elevation_local: base-frame heights before binarization (identity: the map itself).
   expectMatrixEq(output.elevation_local, map["elevation"]);
-
-  // 2. Robot inside: the reference is set.
-  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), kRobotInside, output),
-            Status::kOk);
-  ASSERT_TRUE(preprocessor.heightReference().has_value());
-  EXPECT_EQ(preprocessor.heightReference()->curb, kCurb);
-  EXPECT_EQ(preprocessor.heightReference()->ground, kGround);
-
-  // 3. New heights at both reference cells: the reference does not change.
-  grid_map::Index robot_index;
-  ASSERT_TRUE(map.getIndex(grid_map::Position(kRobotInside.x(), kRobotInside.y()), robot_index));
-  map["elevation"](30, 5) = 0.5f;
-  map["elevation"](robot_index(0), robot_index(1)) = 0.1f;
-  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), kRobotInside, output),
-            Status::kOk);
-  ASSERT_TRUE(preprocessor.heightReference().has_value());
-  EXPECT_EQ(preprocessor.heightReference()->curb, kCurb);
-  EXPECT_EQ(preprocessor.heightReference()->ground, kGround);
-  EXPECT_EQ(output.elevation_local(30, 5), 0.5f);
+  // The straight step survives the median filter; the obstacle is no higher than the curb.
+  expectBinarizedStep(output.crop_grid, kGround, kDefaultStep);
 }
 
-TEST(ElevationPreprocessor, MapTooSmallForReferenceCell) {
-  // B5: a 20 x 20 map has no cell (30, 5).
-  const grid_map::GridMap small = makeMap(2.0, 2.0, 0.1, 0.f);
-  ASSERT_EQ(small.getSize()(0), 20);
-  ElevationPreprocessor preprocessor(makeConfig());
+TEST(ElevationPreprocessor, GroundIsInTheBaseFrame) {
+  const grid_map::GridMap map = makeStepMap();
+  const ElevationPreprocessor preprocessor(makeConfig());
   ElevationPreprocessor::Output output;
-  EXPECT_EQ(preprocessor.process(small, Eigen::Matrix4f::Identity(), Eigen::Vector2d(0.05, 0.05),
-                                 output),
-            Status::kReferenceUnavailable);
-  EXPECT_FALSE(preprocessor.heightReference().has_value());
-  EXPECT_EQ(output.elevation_local.rows(), 20);
-  EXPECT_EQ(output.elevation_local.cols(), 20);
-
-  // Enough rows, but only 5 columns: column 5 is missing.
-  const grid_map::GridMap narrow = makeMap(4.0, 0.5, 0.1, 0.f);
-  ASSERT_EQ(narrow.getSize()(0), 40);
-  ASSERT_EQ(narrow.getSize()(1), 5);
-  EXPECT_EQ(preprocessor.process(narrow, Eigen::Matrix4f::Identity(), Eigen::Vector2d(0.05, 0.05),
-                                 output),
-            Status::kReferenceUnavailable);
-  EXPECT_FALSE(preprocessor.heightReference().has_value());
+  ASSERT_EQ(preprocessor.process(map, translation(0.f, 0.f, 0.5f), output), Status::kOk);
+  ASSERT_TRUE(output.ground.has_value());
+  EXPECT_FLOAT_EQ(output.ground->height, kGround + 0.5f);
+  EXPECT_FLOAT_EQ(output.elevation_local(30, 5), kGround + 0.17f + 0.5f);
 }
 
-TEST(ElevationPreprocessor, CropFailureKeepsReference) {
+// The road climbs by 0.6 m between two maps: a threshold that is kept from the
+// first map would call the whole second one curb.
+TEST(ElevationPreprocessor, GroundIsEstimatedInEveryMap) {
+  const ElevationPreprocessor preprocessor(makeConfig());
+  ElevationPreprocessor::Output output;
+  for (const float ground : {0.f, 0.6f, -0.3f}) {
+    SCOPED_TRACE(ground);
+    ASSERT_EQ(preprocessor.process(makeStepMap(ground), Eigen::Matrix4f::Identity(), output),
+              Status::kOk);
+    ASSERT_TRUE(output.ground.has_value());
+    EXPECT_NEAR(output.ground->height, ground, 1e-6f);
+    expectBinarizedStep(output.crop_grid, output.ground->height, kDefaultStep);
+  }
+}
+
+// The step of 0.17 m is a curb for wheels of 0.33 m (0.099 m) and part of the
+// road for wheels of 1 m (0.3 m).
+TEST(ElevationPreprocessor, WheelDiameterDecidesWhatIsGround) {
+  PreprocessConfig config = makeConfig();
+  config.wheel_diameter = 1.0;
+  const ElevationPreprocessor preprocessor(config);
+  ElevationPreprocessor::Output output;
+  ASSERT_EQ(preprocessor.process(makeStepMap(), Eigen::Matrix4f::Identity(), output), Status::kOk);
+  ASSERT_TRUE(output.ground.has_value());
+  // All but the obstacle in column 5 of its row and the cells behind it, where
+  // the search does not get to.
+  EXPECT_EQ(output.ground->cells, 50 * 40 - 6);
+  for (const auto& cell : output.crop_grid.cells()) {
+    EXPECT_EQ(cell.height, output.ground->height);
+  }
+}
+
+TEST(ElevationPreprocessor, UnknownCellsStayUnknown) {
+  grid_map::GridMap map = makeStepMap();
+  // 0.4 m x 0.4 m without a measurement on the road, larger than the median filter.
+  map["elevation"].block(45, 50, 4, 4).setConstant(kNaN);
+  const ElevationPreprocessor preprocessor(makeConfig());
+  ElevationPreprocessor::Output output;
+  ASSERT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), output), Status::kOk);
+  ASSERT_TRUE(output.ground.has_value());
+  EXPECT_EQ(output.ground->cells, 50 * 30 - 16);
+  EXPECT_TRUE(std::isnan(output.elevation_local(46, 51)));
+  // The filter fills no more than the corners of the hole.
+  int unknown = 0;
+  for (int i = 0; i < output.crop_grid.rows(); ++i) {
+    for (int j = 0; j < output.crop_grid.cols(); ++j) {
+      if (std::isnan(output.crop_grid.at(i, j).height)) {
+        ++unknown;
+        output.crop_grid.at(i, j).height = output.ground->height;
+      }
+    }
+  }
+  EXPECT_EQ(unknown, 12);
+  expectBinarizedStep(output.crop_grid, output.ground->height, kDefaultStep);
+}
+
+TEST(ElevationPreprocessor, UnknownMapHasNoGround) {
+  const grid_map::GridMap map = makeMap(kNaN);
+  const ElevationPreprocessor preprocessor(makeConfig());
+  ElevationPreprocessor::Output output;
+  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), output),
+            Status::kGroundUnavailable);
+  EXPECT_FALSE(output.ground.has_value());
+  EXPECT_EQ(output.elevation_local.rows(), 100);
+}
+
+TEST(ElevationPreprocessor, CropFailureGivesNoGround) {
   const grid_map::GridMap map = makeStepMap();
   PreprocessConfig config = makeConfig();
   config.crop.x_up = 6.0;
-  ElevationPreprocessor preprocessor(config);
+  const ElevationPreprocessor preprocessor(config);
   ElevationPreprocessor::Output output;
-  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), kRobotInside, output),
-            Status::kCropFailed);
-  ASSERT_TRUE(preprocessor.heightReference().has_value());
-  EXPECT_EQ(preprocessor.heightReference()->curb, kCurb);
-  EXPECT_EQ(preprocessor.heightReference()->ground, kGround);
+  EXPECT_EQ(preprocessor.process(map, Eigen::Matrix4f::Identity(), output), Status::kCropFailed);
+  EXPECT_FALSE(output.ground.has_value());
   expectMatrixEq(output.elevation_local, map["elevation"]);
 }
 
 TEST(ElevationPreprocessor, KeepsConfig) {
   PreprocessConfig config = makeConfig();
   config.median_kernel_size = 5;
+  config.wheel_diameter = 0.5;
   const ElevationPreprocessor preprocessor(config);
   EXPECT_EQ(preprocessor.config().median_kernel_size, 5);
   EXPECT_EQ(preprocessor.config().elevation_layer, "elevation");
-  EXPECT_EQ(preprocessor.config().curb_reference_row, 30);
-  EXPECT_EQ(preprocessor.config().curb_reference_col, 5);
+  EXPECT_EQ(preprocessor.config().wheel_diameter, 0.5);
   EXPECT_EQ(preprocessor.config().crop.x_up, 3.0);
 }
 

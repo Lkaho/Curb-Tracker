@@ -4,6 +4,8 @@
 // for the materials that follow the world axes (asphalt, concrete, grass), so
 // their textures cover 4 m x 4 m, and plain metres along and across the road
 // for the curb (one stone per metre) and the pavement (1 m x 1 m of slabs).
+// The road dividers have one piece of 2 m per repeat of their texture, along the
+// road and around the cross-section.
 // The walls of the buildings repeat a facade texture every 4 m along the wall
 // and every 3 m of height. The textures are written by
 // scripts/make_worlds.py --textures.
@@ -123,6 +125,25 @@ material CurbSim/GrassGround
         texture curb_sim_grass.jpg
         filtering trilinear
         scale 0.0066667 0.0066667
+      }
+    }
+  }
+}
+
+material CurbSim/Divider
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 1.0 1.0 1.0 1.0
+      diffuse 1.0 1.0 1.0 1.0
+      specular 0.0 0.0 0.0 1.0 1.0
+      texture_unit
+      {
+        texture curb_sim_divider.jpg
+        filtering trilinear
       }
     }
   }

@@ -53,7 +53,6 @@ def generate_test_description():
         launch_arguments={
             'use_sim_time': 'true',
             'config': LaunchConfiguration('test_config'),
-            'odom_topic': '/simtime/odom',
             'elevation_map_topic': '/simtime/elevation_map',
             'tracking_path_topic': '/simtime/tracking_path',
         }.items())
@@ -63,8 +62,7 @@ def generate_test_description():
     fixture = ExecuteProcess(
         cmd=[LaunchConfiguration('fixture_exe'), '--ros-args',
              '-p', 'use_sim_time:=true',
-             '-p', 'map_topic:=/simtime/elevation_map',
-             '-p', 'odom_topic:=/simtime/odom'],
+             '-p', 'map_topic:=/simtime/elevation_map'],
         output='screen')
     return LaunchDescription([
         DeclareLaunchArgument('fixture_exe', description='synthetic_inputs fixture executable'),

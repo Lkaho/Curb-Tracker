@@ -6,7 +6,7 @@ Three cases run side by side, each must end with FATAL and exit code 1 within
   (a) the installed launch file with test/config/invalid_params.yaml: one FATAL
       message lists every invalid parameter; the integer given for the double
       crop_x_up is accepted;
-  (b) the executable with -p fit_order:=2.5;
+  (b) the executable with -p min_p_in_radius:=2.5;
   (c) the installed launch file with a parameter file in the flat format of
       the former ROS1 node (no "/**" and no ros__parameters): rclcpp::init
       rejects it, and the node must exit with code 1 instead of aborting.
@@ -35,7 +35,7 @@ import pytest
 # Process name of the node started by the launch file (the executable name).
 CURB_PROCESS = 'curb_detection'
 # Name of the process of case (b).
-CLI_PROCESS = 'fit_order_cli'
+CLI_PROCESS = 'min_p_in_radius_cli'
 EXIT_TIMEOUT = 10.0
 
 
@@ -43,7 +43,7 @@ def write_flat_config():
     """Write a parameter file in the flat format of the former ROS1 node."""
     fd, path = tempfile.mkstemp(prefix='curb_detection_flat_', suffix='.yaml')
     with os.fdopen(fd, 'w') as f:
-        f.write('curb_detection_rate: 2.0\nfit_order: 2\n')
+        f.write('curb_detection_rate: 2.0\nmin_p_in_radius: 3\n')
     atexit.register(remove_file, path)
     return path
 
@@ -73,7 +73,7 @@ def generate_test_description():
         DeclareLaunchArgument('invalid_config', description='invalid parameter file'),
         include_curb_detection(LaunchConfiguration('invalid_config')),
         ExecuteProcess(
-            cmd=[LaunchConfiguration('curb_exe'), '--ros-args', '-p', 'fit_order:=2.5'],
+            cmd=[LaunchConfiguration('curb_exe'), '--ros-args', '-p', 'min_p_in_radius:=2.5'],
             name=CLI_PROCESS, output='screen'),
         include_curb_detection(flat_config),
         launch_testing.actions.ReadyToTest(),
@@ -96,13 +96,13 @@ class TestCurbDetectionExitCodes(unittest.TestCase):
     def test_a_invalid_parameter_file(self, proc_info, proc_output, test_args):
         cmd_args = [test_args['invalid_config']]
         assert_exits_with_code_1(proc_info, CURB_PROCESS, cmd_args)
-        for text in ('Invalid curb_detection parameters:', 'curb_detection_rate', 'fit_order',
+        for text in ('Invalid curb_detection parameters:', 'curb_detection_rate', 'min_p_in_radius',
                      'ENABLE_DBSCAN'):
             assert_in_stderr(proc_output, text, CURB_PROCESS, cmd_args)
 
-    def test_b_non_integral_fit_order(self, proc_info, proc_output):
+    def test_b_non_integral_integer(self, proc_info, proc_output):
         assert_exits_with_code_1(proc_info, CLI_PROCESS, None)
-        assert_in_stderr(proc_output, 'fit_order must be an integer, got 2.5', CLI_PROCESS, None)
+        assert_in_stderr(proc_output, 'min_p_in_radius must be an integer, got 2.5', CLI_PROCESS, None)
 
     def test_c_flat_parameter_file(self, proc_info, proc_output, flat_config):
         cmd_args = [flat_config]

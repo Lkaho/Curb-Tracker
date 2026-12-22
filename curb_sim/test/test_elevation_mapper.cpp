@@ -26,9 +26,8 @@ TEST(ElevationMapperConfig, EveryBrokenRuleIsReported) {
   config.length_x = -1.0;
   config.min_height = 2.0;  // > max_height
   config.fusion_weight = 1.5;
-  config.hole_fill_passes = -1;
-  config.hole_fill_min_neighbours = 9;
-  EXPECT_EQ(validate(config).size(), 7u);
+  config.max_hole_size = -1;
+  EXPECT_EQ(validate(config).size(), 6u);
 }
 
 TEST(ElevationMapper, StartsEmpty) {
@@ -76,9 +75,8 @@ TEST(ElevationMapper, MovingKeepsTheDataInTheMapFrame) {
   EXPECT_NEAR(mapper.map().getPosition().x(), 2.0, 1e-9);
 }
 
-// The curb detector reads its curb reference cell by storage index
-// (curb_reference_row/col): the exported map must have the default start
-// index, so that cell (row, col) is centred at
+// Consumers that read the layer by storage index need the default start index in
+// the exported map, so that cell (row, col) is centred at
 // c + (lx/2 - (row + 0.5) res, ly/2 - (col + 0.5) res).
 TEST(ElevationMapper, ExportedMapHasTheDefaultStartIndex) {
   ElevationMapperConfig config;
@@ -86,7 +84,7 @@ TEST(ElevationMapper, ExportedMapHasTheDefaultStartIndex) {
   ElevationMapper mapper(config, "odom");
   mapper.moveTo(grid_map::Position(2.5, 0.0));
   ASSERT_FALSE(mapper.map().getStartIndex().isZero());
-  // Cell (105, 82) of config/curb_detection_sim.yaml: 2.225 m ahead, 0.875 m left of the origin.
+  // Cell (105, 82) is centred 2.225 m ahead of and 0.875 m to the left of the origin.
   mapper.addScan({{2.225f, 0.875f, 0.15f}});
   const grid_map::GridMap exported = mapper.exportMap();
   EXPECT_TRUE(exported.getStartIndex().isZero());
@@ -116,32 +114,41 @@ TEST(ElevationMapper, ExportFillsHolesButKeepsTheFusedMap) {
   EXPECT_TRUE(std::isnan(heightAt(mapper.map(), 0.0, 0.0)));
 }
 
-TEST(FillHoles, NeedsEnoughNeighbours) {
-  Eigen::MatrixXf data(1, 3);
-  data << 1.0f, kNaN, 3.0f;
-  Eigen::MatrixXf copy = data;
-  fillHoles(copy, 1, 3);
-  EXPECT_TRUE(std::isnan(copy(0, 1)));
-  fillHoles(data, 1, 2);
-  EXPECT_FLOAT_EQ(data(0, 1), 2.0f);
-}
-
-TEST(FillHoles, EachPassGrowsOneCell) {
+TEST(FillHoles, TakesTheLowerEndOfTheGap) {
   Eigen::MatrixXf data(1, 5);
-  data << 1.0f, kNaN, kNaN, kNaN, 1.0f;
-  Eigen::MatrixXf one_pass = data;
-  fillHoles(one_pass, 1, 1);
-  EXPECT_FLOAT_EQ(one_pass(0, 1), 1.0f);
-  EXPECT_TRUE(std::isnan(one_pass(0, 2)));
-  EXPECT_FLOAT_EQ(one_pass(0, 3), 1.0f);
-  fillHoles(data, 2, 1);
-  EXPECT_FLOAT_EQ(data(0, 2), 1.0f);
+  data << 1.0f, kNaN, kNaN, kNaN, 3.0f;
+  Eigen::MatrixXf too_wide = data;
+  fillHoles(too_wide, 2);
+  EXPECT_TRUE(too_wide.block(0, 1, 1, 3).array().isNaN().all());
+  fillHoles(data, 3);
+  EXPECT_TRUE((data.leftCols(4).array() == 1.0f).all());
+  EXPECT_FLOAT_EQ(data(0, 4), 3.0f);
 }
 
-TEST(FillHoles, ZeroPassesChangeNothing) {
+TEST(FillHoles, TakesTheShortestGap) {
+  Eigen::MatrixXf data(3, 5);
+  data << kNaN, kNaN, 5.0f, kNaN, kNaN,
+          1.0f, kNaN, kNaN, kNaN, 1.0f,
+          kNaN, kNaN, 6.0f, kNaN, kNaN;
+  fillHoles(data, 4);
+  EXPECT_FLOAT_EQ(data(1, 2), 5.0f);
+}
+
+TEST(FillHoles, TheBorderOfTheMeasuredCellsStaysWhereItIs) {
+  Eigen::MatrixXf data(4, 6);
+  data << 1.0f, 1.0f, 1.0f, kNaN, kNaN, kNaN,
+          1.0f, kNaN, 1.0f, kNaN, kNaN, kNaN,
+          1.0f, 1.0f, 1.0f, kNaN, kNaN, kNaN,
+          1.0f, 1.0f, 1.0f, kNaN, kNaN, kNaN;
+  fillHoles(data, 4);
+  EXPECT_FLOAT_EQ(data(1, 1), 1.0f);
+  EXPECT_TRUE(data.rightCols(3).array().isNaN().all());
+}
+
+TEST(FillHoles, SizeZeroChangesNothing) {
   Eigen::MatrixXf data(1, 3);
   data << 1.0f, kNaN, 1.0f;
-  fillHoles(data, 0, 1);
+  fillHoles(data, 0);
   EXPECT_TRUE(std::isnan(data(0, 1)));
 }
 

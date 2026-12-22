@@ -1,0 +1,37 @@
+title: Roadside objects
+description: >
+  A curb with trees, lamps, benches, bins, traffic cones and barriers right
+  behind its edge: steps higher than the curb, inside the window of the
+  detector.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 34]
+  - [arc, 40, 25]
+  - [line, 62]
+objects:               # kind, m along the curb, m behind its edge
+  - [tree, 14.0, 0.55]
+  - [lamp, 16.5, 0.45]
+  - [bench, 19.0, 0.70]
+  - [bin, 20.6, 0.55]
+  - [dumpster, 23.5, 0.75]
+  - [cone, 25.4, 0.30]
+  - [cone, 26.4, 0.32]
+  - [cone, 27.4, 0.28]
+  - [barrier, 30.0, 0.45, 12]
+  - [tree, 33.0, 0.50]
+  - [bush, 36.0, 0.65]
+  - [bush, 37.4, 0.60]
+  - [lamp, 39.5, 0.40]
+  - [bench, 42.0, 0.65]
+  - [bin, 43.6, 0.50]
+  - [tree, 47.0, 0.55]
+  - [cone, 49.0, 0.30]
+  - [barrier, 51.0, 0.42]
+  - [cone, 53.0, 0.30]
+  - [dumpster, 56.5, 0.75, -6]
+  - [tree, 60.0, 0.50]
+spawn_s: 3.0
+goal_s: 62.0
+duration: 66.0
+scenery: {seed: 31, trees: false, lamps: false}

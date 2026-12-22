@@ -19,12 +19,6 @@ std::string format(const T& value) {
 std::vector<std::string> DetectorConfig::validate() const {
   std::vector<std::string> errors;
   // Every check is written as !(valid condition) so that NaN is rejected too.
-  if (fit.order < 0) {
-    errors.push_back("fit.order (fit_order) must be >= 0, got " + format(fit.order));
-  }
-  if (!(fit.cauchy_loss_scale > 0)) {
-    errors.push_back("fit.cauchy_loss_scale must be > 0, got " + format(fit.cauchy_loss_scale));
-  }
   if (!(path.sample_interval > 0)) {
     errors.push_back("path.sample_interval (waypoints_sample_interval) must be > 0, got " +
                      format(path.sample_interval));
@@ -65,13 +59,9 @@ std::vector<std::string> DetectorConfig::validate() const {
     errors.push_back("preprocess.median_kernel_size must be >= 1, got " +
                      format(preprocess.median_kernel_size));
   }
-  if (preprocess.curb_reference_row < 0) {
-    errors.push_back("preprocess.curb_reference_row must be >= 0, got " +
-                     format(preprocess.curb_reference_row));
-  }
-  if (preprocess.curb_reference_col < 0) {
-    errors.push_back("preprocess.curb_reference_col must be >= 0, got " +
-                     format(preprocess.curb_reference_col));
+  if (!(preprocess.wheel_diameter > 0)) {
+    errors.push_back("preprocess.wheel_diameter (wheel_diameter) must be > 0, got " +
+                     format(preprocess.wheel_diameter));
   }
   if (tracker.max_track_age < 0) {
     errors.push_back("tracker.max_track_age must be >= 0, got " + format(tracker.max_track_age));

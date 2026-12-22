@@ -175,37 +175,20 @@ TEST(CurbTracker, UnmatchedTrackIsCompensated) {
   expectConsistent(unmatched);
 }
 
-// B8 regression: the prior of a new track is the track fit at the measurement x.
-// The curb is sloped (y = 0.1 x + 0.5), so the prior at x = 5 is 1.0; the former
-// code evaluated the fit at x = 0 (prior 0.5) and gives about 0.9569697.
-TEST(CurbTracker, NewTrackPriorUsesFitAtMeasurementX) {
-  TrackerConfig config;
-  config.fit_order = 1;
-  CurbTracker tracker(config);
+// A measurement without a track nearby starts a track where it is, like the
+// measurements of the first update: no curve through the other tracks pulls it.
+TEST(CurbTracker, UnmatchedMeasurementBecomesATrackAtTheMeasurement) {
+  CurbTracker tracker(TrackerConfig{});
   tracker.update({Eigen::Vector2f(0.0f, 0.5f), Eigen::Vector2f(1.0f, 0.6f),
-                  Eigen::Vector2f(2.0f, 0.7f)},
+                  Eigen::Vector2f(2.0f, 0.7f), Eigen::Vector2f(3.0f, 0.8f)},
                  kIdentity);
-  tracker.update({Eigen::Vector2f(5.0f, 1.02f)}, kIdentity);
-  ASSERT_EQ(tracker.tracks().size(), std::size_t{4});
+  tracker.update({Eigen::Vector2f(6.0f, 1.5f)}, kIdentity);
+  ASSERT_EQ(tracker.tracks().size(), std::size_t{5});
   const CurbTrack& track = tracker.tracks().back();
   EXPECT_EQ(track.age, 0);
-  EXPECT_NEAR(track.position.x(), 5.0f, 1e-6);
-  EXPECT_NEAR(track.position.y(), 1.0 + kGainY * 0.02, 1e-4);  // 1.0175758
-  expectConsistent(track);
-}
-
-// B9 regression: without a fit (fewer than fit_order + 1 tracks) the prior is the
-// measurement; the former code used zero coefficients (prior y = 0).
-TEST(CurbTracker, NewTrackPriorWithoutFitIsMeasurement) {
-  TrackerConfig config;
-  config.fit_order = 3;
-  CurbTracker tracker(config);
-  tracker.update({Eigen::Vector2f(0.0f, 0.5f)}, kIdentity);
-  tracker.update({Eigen::Vector2f(4.0f, 1.0f)}, kIdentity);
-  ASSERT_EQ(tracker.tracks().size(), std::size_t{2});
-  const CurbTrack& track = tracker.tracks().back();
-  EXPECT_NEAR(track.position.x(), 4.0f, 1e-6);
-  EXPECT_NEAR(track.position.y(), 1.0f, 1e-6);
+  EXPECT_EQ(track.position.x(), 6.0f);
+  EXPECT_EQ(track.position.y(), 1.5f);
+  EXPECT_NEAR(track.filter.covariance()(1, 1), 0.04 * 0.04, 1e-12);
   expectConsistent(track);
 }
 

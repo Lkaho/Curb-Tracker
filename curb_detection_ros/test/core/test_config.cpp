@@ -34,18 +34,16 @@ TEST(DetectorConfigValidate, DefaultConfigIsValid) {
   EXPECT_TRUE(DetectorConfig{}.validate().empty());
 }
 
-TEST(DetectorConfigValidate, NegativeFitOrder) {
+TEST(DetectorConfigValidate, NonPositiveWheelDiameter) {
   DetectorConfig config;
-  config.fit.order = -1;
-  expectSingleViolation(config, "fit.order (fit_order)");
-}
-
-TEST(DetectorConfigValidate, NonPositiveCauchyLossScale) {
-  DetectorConfig config;
-  config.fit.cauchy_loss_scale = 0.0;
-  expectSingleViolation(config, "fit.cauchy_loss_scale");
-  config.fit.cauchy_loss_scale = kNaN;
-  expectSingleViolation(config, "fit.cauchy_loss_scale");
+  config.preprocess.wheel_diameter = 0.0;
+  const std::vector<std::string> messages = config.validate();
+  ASSERT_EQ(messages.size(), std::size_t{1});
+  EXPECT_EQ(messages[0], "preprocess.wheel_diameter (wheel_diameter) must be > 0, got 0");
+  config.preprocess.wheel_diameter = -0.33;
+  expectSingleViolation(config, "preprocess.wheel_diameter (wheel_diameter)");
+  config.preprocess.wheel_diameter = kNaN;
+  expectSingleViolation(config, "preprocess.wheel_diameter (wheel_diameter)");
 }
 
 TEST(DetectorConfigValidate, NonPositiveSampleInterval) {
@@ -129,15 +127,6 @@ TEST(DetectorConfigValidate, NonPositiveMedianKernelSize) {
   expectSingleViolation(config, "preprocess.median_kernel_size");
 }
 
-TEST(DetectorConfigValidate, NegativeReferenceCell) {
-  DetectorConfig config;
-  config.preprocess.curb_reference_row = -1;
-  expectSingleViolation(config, "preprocess.curb_reference_row");
-  config.preprocess.curb_reference_row = 30;
-  config.preprocess.curb_reference_col = -1;
-  expectSingleViolation(config, "preprocess.curb_reference_col");
-}
-
 TEST(DetectorConfigValidate, NegativeMaxTrackAge) {
   DetectorConfig config;
   config.tracker.max_track_age = -1;
@@ -171,22 +160,21 @@ TEST(DetectorConfigValidate, EmptyCropIsValid) {
   EXPECT_TRUE(config.validate().empty());
 }
 
-TEST(DetectorConfigValidate, DistanceThresholdAndTrackerFitOrderAreNotChecked) {
+TEST(DetectorConfigValidate, DistanceThresholdIsNotChecked) {
   DetectorConfig config;
   config.tracker.distance_threshold = -1.0;
-  config.tracker.fit_order = -1;
   EXPECT_TRUE(config.validate().empty());
 }
 
 TEST(DetectorConfigValidate, ReportsEveryViolation) {
   DetectorConfig config;
-  config.fit.order = -1;
+  config.preprocess.wheel_diameter = 0.0;
   config.path.sample_interval = 0.f;
   config.preprocess.crop.y = -1.0;
   config.cluster.min_points = 0;
   const std::vector<std::string> messages = config.validate();
   EXPECT_GE(messages.size(), std::size_t{4});
-  EXPECT_TRUE(containsMessage(messages, "fit.order"));
+  EXPECT_TRUE(containsMessage(messages, "preprocess.wheel_diameter"));
   EXPECT_TRUE(containsMessage(messages, "path.sample_interval"));
   EXPECT_TRUE(containsMessage(messages, "preprocess.crop.y"));
   EXPECT_TRUE(containsMessage(messages, "cluster.min_points"));

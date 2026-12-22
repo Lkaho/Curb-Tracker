@@ -20,8 +20,9 @@ from curb_sim_tools.camera import box_corners, Camera, NEAR, on_ground  # noqa: 
 from curb_sim_tools.geometry import (CurbLine, dash_pieces, from_frame,  # noqa: E402
                                      offset_polyline, Route, to_frame, unwrap_progress,
                                      wrap_angle)
-from curb_sim_tools.scenario import (load_scenario, Scenario, scenario_names,  # noqa: E402
-                                     SPAWN_OFFSET, TARGET_DISTANCE)
+from curb_sim_tools.objects import build_objects  # noqa: E402
+from curb_sim_tools.scenario import (CURB_SHAPES, DIVIDER_HEIGHT, load_scenario,  # noqa: E402
+                                     Scenario, scenario_names, SPAWN_OFFSET, TARGET_DISTANCE)
 from curb_sim_tools.textures import FACADE_WALLS, SIZE, TEXTURES  # noqa: E402
 
 SCENARIOS = os.path.join(PACKAGE, 'scenarios')
@@ -188,8 +189,10 @@ def test_dash_pieces():
 # scenarios
 
 def test_shipped_scenarios_exist():
-    assert {'straight', 'left_curve', 'right_curve', 's_curve', 'oval', 'winding',
-            'curb_gaps', 'far_edge'} <= set(NAMES)
+    assert set(NAMES) == {
+        'straight', 'left_curve', 'right_curve', 's_curve', 'oval', 'winding',
+        'curb_gaps', 'far_edge', 'roadside_objects', 'road_divider', 'long_divider',
+        'mixed_curbs', 'fading_curb', 'parked_car', 'uneven_square', 'grass_bend'}
 
 
 @pytest.mark.parametrize('name', NAMES)
@@ -202,10 +205,7 @@ def test_scenario_start_and_goal(name):
     assert s == pytest.approx(sc.spawn_s, abs=0.01)
     assert lateral == pytest.approx(-SPAWN_OFFSET, abs=1e-3)
     assert wrap_angle(yaw - line_yaw) == pytest.approx(0.0, abs=1e-3)
-    # The curb reference cell of the detector (2.25 m ahead, 0.85 m to the
-    # left) is on the curb, and the way to it is straight.
-    cell = from_frame([[2.25, 0.85]], (x, y, yaw))[0]
-    assert 0.1 <= line.project(*cell)[1] <= sc.profile['curb_width'] - 0.05
+    # The first view of the detector is a straight curb without openings.
     assert sc.route.pose(sc.spawn_s + 5.0)[3] == 0.0 and not sc.in_gap(sc.spawn_s + 2.25)
     # Room to settle before the first bend or gap, and to reach the goal in time.
     first = min([b for b in sc.route.breakpoints[1:]] + [a for a, _ in sc.gaps])
@@ -232,11 +232,34 @@ def test_scenario_validation():
                 dict(profile={'pavement_drop': 0.2}), dict(profile={'pavement_drop': -0.01})):
         with pytest.raises(ValueError):
             make(**bad)
+    for bad in (dict(heights=[[5, 0.2], [5, 0.1]]), dict(heights=[[0, -0.01]]),
+                dict(heights=[[0, 0.1]], profile={'pavement_drop': 0.12}),
+                dict(shapes=[[0, 'oblique']]), dict(shapes=[[9, 'square'], [3, 'rounded']]),
+                dict(dividers=[[5, 60]]), dict(dividers=[[5, 9], [8, 12]]),
+                dict(dividers=[[5, 9]], gaps=[[8, 10]]), dict(objects=[['pond', 5, 1]]),
+                dict(ground={'mud': 1}), dict(ground={'tile_size': 1.0, 'tile_relief': 0.02})):
+        with pytest.raises(ValueError):
+            make(**bad)
     gaps = make(gaps=[[10, 12]])
     assert gaps.in_gap(11.0) and not gaps.in_gap(13.0)
     lap = Scenario(name='o', title='O', description='', segments=OVAL, closed=True,
                    goal_s=150.0, gaps=[[5, 6]])
     assert lap.in_gap(lap.route.length + 5.5)
+
+
+def test_curb_along_the_road():
+    sc = Scenario(name='t', title='T', description='', segments=[('line', 50)],
+                  heights=[[10, 0.2], [20, 0.1]], shapes=[[15, 'rounded'], [30, 'splayed']],
+                  dividers=[[25, 28]], profile={'pavement_drop': 0.05})
+    assert [sc.curb_height(s) for s in (0.0, 10.0, 15.0, 20.0, 40.0)] == \
+        pytest.approx([0.2, 0.2, 0.15, 0.1, 0.1])
+    assert [sc.curb_shape(s) for s in (0.0, 15.0, 29.0, 30.0)] == \
+        ['square', 'rounded', 'rounded', 'splayed']
+    assert sc.pavement_height(15.0) == pytest.approx(0.02 + 0.15 - 0.05)
+    assert sc.in_divider(26.0) and not sc.in_divider(24.0)
+    plain = Scenario(name='t', title='T', description='', segments=[('line', 50)])
+    assert plain.curb_height(7.0) == 0.15 and plain.curb_shape(7.0) == 'square'
+    assert plain.pavement_height(7.0) == plain.pavement_top
 
 
 # --------------------------------------------------------------------------
@@ -279,7 +302,9 @@ def test_world_file(name):
         assert os.path.isfile(path)
     # The road markings are drawn but the LiDAR does not see them.
     collisions = [e.get('name') for e in world.iter('collision')]
-    assert 'road_collision' in collisions and 'curb_collision' in collisions
+    road = 'tiles_collision' if sc.ground['tile_size'] else 'road_collision'
+    assert road in collisions and 'curb_collision' in collisions
+    assert ('divider_collision' in collisions) == bool(sc.dividers)
     assert not any('marking' in c for c in collisions)
     assert ('driveway_collision' in collisions) == bool(sc.gaps)
     materials = {e.text for e in world.iter('name')}
@@ -298,14 +323,17 @@ def test_meshes(name):
     for mesh_name, mesh in meshes.items():
         vertices = np.array(mesh.vertices)
         assert len(mesh.uvs) == len(vertices) and mesh.faces
-        for face in mesh.faces:
-            a, b, c = (vertices[v] for v, _ in face)
-            normal = np.cross(b - a, c - a)
-            assert np.linalg.norm(normal) > 1e-9, f'{mesh_name}: degenerate triangle'
-            # Counter-clockwise seen from the side the stored normal points to.
-            assert np.dot(normal, mesh.normals[face[0][1]]) > 0
-    assert np.array(meshes['road'].vertices)[:, 2] == pytest.approx(road_top)
+        faces = np.array(mesh.faces)                       # (triangle, corner, (vertex, normal))
+        a, b, c = (vertices[faces[:, i, 0]] for i in range(3))
+        normals = np.cross(b - a, c - a)
+        assert np.linalg.norm(normals, axis=1).min() > 1e-9, f'{mesh_name}: degenerate triangle'
+        # Counter-clockwise seen from the side the stored normal points to.
+        assert np.sum(normals * np.array(mesh.normals)[faces[:, 0, 1]], axis=1).min() > 0
+    relief = sc.ground['tile_relief']
+    road = np.array(meshes['tiles' if sc.ground['tile_size'] else 'road'].vertices)[:, 2]
+    assert np.abs(road - road_top).max() <= relief + 1e-9 and road.min() > 0.0
     curb = np.array(meshes['curb'].vertices)
+    top = max([top] + [road_top + h for _, h in sc.heights])
     assert curb[:, 2].max() == pytest.approx(top) and curb[:, 2].min() == pytest.approx(0.0)
     # The left curb: its top lies between the curb line and curb_width behind
     # it, and not in the gaps.
@@ -317,6 +345,9 @@ def test_meshes(name):
         inside = left & (projected[:, 0] > a + 1e-3) & (projected[:, 0] < b - 1e-3)
         assert not inside.any()
     assert ('driveway' in meshes) == bool(sc.gaps)
+    if sc.ground['tile_size']:
+        assert 'marking_white' not in meshes and 'marking_yellow' not in meshes
+        return
     markings = np.vstack([meshes['marking_white'].vertices, meshes['marking_yellow'].vertices])
     assert markings[:, 2] == pytest.approx(road_top + world_builder.MARKING_LIFT)
 
@@ -349,10 +380,108 @@ def test_pavement_drop_gives_the_curb_a_back_face():
     for name in ('sidewalk', 'verge'):
         assert np.array(meshes[name].vertices)[:, 2].max() == pytest.approx(kerb.pavement_top)
     # Trees and street lamps stand on the lowered pavement.
-    trunks = [item for item in world_builder.build_scenery(kerb) if item['name'].startswith('trunk')]
+    trunks = [item for item in world_builder.build_scenery(kerb)
+              if item['name'].startswith('trunk')]
     assert trunks
     for trunk in trunks:
         assert trunk['pose'][2] - 0.5 * trunk['size'][-1] == pytest.approx(kerb.pavement_top)
+
+
+def surface_height(mesh, x, y):
+    """Highest point of a mesh above (x, y), None beside it."""
+    best = None
+    vertices = np.array(mesh.vertices)
+    for face in mesh.faces:
+        a, b, c = (vertices[v] for v, _ in face)
+        area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        if abs(area) < 1e-12:
+            continue
+        v = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area
+        w = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area
+        if min(v, w, 1.0 - v - w) >= -1e-9:
+            z = float(a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2]))
+            best = z if best is None else max(best, z)
+    return best
+
+
+def test_shaped_curb_meshes():
+    """The meshes have the heights, shapes and dividers of the scenario; the route is along +x."""
+    sc = Scenario(name='t', title='T', description='', segments=[('line', 40)],
+                  heights=[[10, 0.2], [20, 0.1]], shapes=[[25, 'splayed'], [30, 'battered']],
+                  dividers=[[32, 36]], ground={'grass_relief': 0.03})
+    meshes = world_builder.RoadMesher(sc).build()
+    top = 0.02
+    for s, height in ((5.0, 0.2), (15.0, 0.15), (22.0, 0.1)):
+        assert surface_height(meshes['curb'], s, 0.15) == pytest.approx(top + height)
+        assert surface_height(meshes['curb'], s, 0.01) == pytest.approx(top + height)
+        # Rough grass in place of the pavement, then the level verge.
+        assert surface_height(meshes['verge'], s, 1.0) == pytest.approx(top + height, abs=0.031)
+        assert surface_height(meshes['verge'], s, 4.0) == pytest.approx(top + height)
+    # Splayed: the cut is 0.6 of the height deep; battered: 1 in 4.
+    assert surface_height(meshes['curb'], 27.0, 0.03) == pytest.approx(top + 0.04 + 0.03)
+    assert surface_height(meshes['curb'], 31.0, 0.0125) == pytest.approx(top + 0.05)
+    assert surface_height(meshes['divider'], 34.0, 0.3) == pytest.approx(
+        top + DIVIDER_HEIGHT)
+    assert surface_height(meshes['divider'], 34.0, 0.01) > top + 0.08
+    assert surface_height(meshes['divider'], 31.0, 0.3) is None
+    assert 'sidewalk' in meshes and not any(
+        abs(n[2]) > 0.5 for n in meshes['sidewalk'].normals[:4])
+
+
+def test_curb_sections():
+    for shape in CURB_SHAPES:
+        for height in (0.02, 0.15, 0.4):
+            points = np.array(world_builder.curb_section(shape, height, 0.3))
+            assert tuple(points[0]) == (0.0, 0.0) and tuple(points[-1]) == (0.3, height)
+            assert np.all(np.diff(points, axis=0) >= -1e-12)
+            # What the LiDAR sees of the curb starts at most a map cell behind its line.
+            assert np.interp(0.099, points[:, 1], points[:, 0]) <= 0.05 or height < 0.1
+
+
+def test_objects():
+    sc = Scenario(name='t', title='T', description='', segments=[('line', 30), ('arc', 20, 90)],
+                  objects=[['bench', 10, 0.7], ['car', 20, -0.95],
+                           ['cone', 30 + 10 * math.pi, 0.3]])
+    items = build_objects(sc)
+    assert len({item['name'] for item in items}) == len(items)
+    seats = [i for i in items if i['name'].startswith('bench')]
+    assert min(i['pose'][2] - 0.5 * i['size'][2] for i in seats) == pytest.approx(sc.pavement_top)
+    car = [i for i in items if i['name'].startswith('car') and i['shape'] == 'box']
+    body = car[0]
+    assert body['pose'][:2] == pytest.approx((20.0, -0.95)) and body['collide']
+    # It stands on the road and does not touch the curb.
+    assert body['pose'][1] + 0.5 * body['size'][1] < 0.0
+    assert min(i['pose'][2] - 0.5 * i['size'][2] for i in car) > 0.02
+    wheels = [i for i in items if i['name'].startswith('car') and i['roll']]
+    assert len(wheels) == 4 and all(i['pose'][2] == pytest.approx(0.02 + i['size'][0])
+                                    for i in wheels)
+    # Behind the curb of the bend, turned with the road.
+    x, y, _, yaw = [i for i in items if i['name'].startswith('cone')][0]['pose']
+    assert math.hypot(x - 30.0, y - 20.0) == pytest.approx(20.0 - 0.3)
+    assert yaw == pytest.approx(math.pi / 2)
+
+
+def test_car_with_two_wheels_on_the_pavement():
+    sc = Scenario(name='t', title='T', description='', segments=[('line', 40)],
+                  objects=[['car', 20, 0.175]])
+    items = build_objects(sc)
+    wheels = [i for i in items if i['shape'] == 'cylinder']
+    assert len(wheels) == 4
+    tilt = wheels[0]['roll'] - 0.5 * math.pi
+    assert 0.05 < tilt < 0.15
+    for wheel in wheels:
+        # The point of the wheel that touches the ground, below its axle.
+        (_, y, z, _), radius = wheel['pose'], wheel['size'][0]
+        y, z = y + radius * math.sin(tilt), z - radius * math.cos(tilt)
+        assert z == pytest.approx(0.02 if y < 0.0 else sc.pavement_top, abs=1e-9)
+    body = items[0]
+    assert body['roll'] == pytest.approx(tilt)
+    (_, _, near, far), = sc.parked_cars()
+    assert near > 0.0 > far == pytest.approx(-0.7)
+    # Turned about its wheels, the body stays near the side that parked_cars() gives.
+    corners = [body['pose'][1] - sign * 0.5 * body['size'][2] * math.sin(tilt)
+               - 0.5 * body['size'][1] * math.cos(tilt) for sign in (-1.0, 1.0)]
+    assert corners == pytest.approx([far, far], abs=0.08)
 
 
 def test_mesh_obj_file(tmp_path):
@@ -400,7 +529,8 @@ def test_scenery_keeps_off_the_road(name):
             # Crowns of trees and the arms of the street lamps may reach
             # further, well above the vehicle.
             assert behind or z - below > sc.curb_top + 1.4, item['name']
-    assert any(item['name'].startswith('trunk') for item in items)
+    trees = sc.scenery.get('trees', True) and sc.profile['verge_width'] >= 2.5
+    assert any(item['name'].startswith('trunk') for item in items) == trees
 
 
 def test_facade_meshes():
@@ -610,6 +740,30 @@ def test_curb_clearance_at_openings():
     assert metrics.curb_clearance(sc, line, [(12.2, 0.6)]) == pytest.approx(0.8)
     assert metrics.curb_clearance(sc, line, [(5.0, -0.5), (12.2, 0.6), (20.0, -0.2)]) == \
         pytest.approx(0.2)
+
+
+def test_parked_car():
+    sc = Scenario(name='c', title='C', description='', segments=[('line', 60)],
+                  objects=[['car', 30, -0.95]], goal_s=55.0)
+    (start, end, near, far), = sc.parked_cars()
+    assert (start, end) == pytest.approx((27.9, 32.1))
+    assert (near, far) == pytest.approx((-0.075, -1.825))
+    line = sc.curb_line()
+    assert metrics.curb_clearance(sc, line, [(30.0, -2.4)]) == pytest.approx(0.575)
+    assert metrics.curb_clearance(sc, line, [(27.5, -2.125)]) == pytest.approx(0.5)  # its corner
+    assert metrics.curb_clearance(sc, line, [(28.0, -1.0)]) == pytest.approx(-0.1)   # inside it
+    assert list(metrics.on_detour(sc, [21.8, 22.0, 30.0, 38.0, 38.2])) == \
+        [False, True, True, True, False]
+    # Driving straight on is no error of the line, but it goes through the car.
+    m = metrics.evaluate(synthetic_run(sc), sc)['summary']
+    assert m['lateral_error_max_abs'] < 2e-3 and m['clearance_min'] < 0.0 and m['lost_curb']
+    # The way around it does not count as an error of the line.
+    run = synthetic_run(sc)
+    s = run['gt'][:, 1]
+    run['gt'][:, 2] -= 1.9 * np.clip(np.minimum(s - 22.5, 37.5 - s) / 4.0, 0.0, 1.0)
+    m = metrics.evaluate(run, sc)['summary']
+    assert m['lateral_error_max_abs'] < 2e-3 and m['clearance_min'] > 0.4 and not m['lost_curb']
+    assert m['window_distance'] == pytest.approx(55.0 - 13.0 - (38.1 - 21.9), abs=0.1)
 
 
 def test_csv_round_trip(tmp_path):

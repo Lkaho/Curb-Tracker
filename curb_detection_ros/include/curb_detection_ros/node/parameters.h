@@ -21,7 +21,7 @@ namespace curb_detection {
  * @brief Complete configuration of CurbDetectionNode.
  *
  * Every field is read by loadNodeConfig() from a parameter of the node itself
- * (node-private, no prefix: e.g. fit_order). The former ROS1 node read
+ * (node-private, no prefix: e.g. wheel_diameter). The former ROS1 node read
  * /curb_detection/<name> (port plan H11). The defaults are those of the
  * original node.
  */
@@ -47,7 +47,7 @@ struct NodeConfig {
    * @brief Parameters of the detection pipeline.
    *
    * Read from the parameters crop_x_low, crop_x_up, crop_y (preprocess.crop),
-   * fit_order (fit.order), ENABLE_DBSCAN (cluster.enable), dbscan_radius
+   * wheel_diameter (preprocess.wheel_diameter), ENABLE_DBSCAN (cluster.enable), dbscan_radius
    * (cluster.radius), min_p_in_radius (cluster.min_points), distance_threshold
    * (tracker.distance_threshold) and waypoints_sample_interval
    * (path.sample_interval). All other fields keep their DetectorConfig defaults.
@@ -59,7 +59,7 @@ struct NodeConfig {
  * @brief Declares the node parameters, then reads, validates and returns the
  *        node configuration.
  *
- * Declares the 12 parameters on @p node with the defaults of the original
+ * Declares the 13 parameters on @p node with the defaults of the original
  * node, each with a read-only descriptor (description, rule text, no range;
  * port plan H12). Type rules (H13): a double parameter accepts an integer
  * value, an integer parameter accepts an integral floating-point value; any

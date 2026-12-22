@@ -7,48 +7,69 @@
 
 #include <Eigen/LU>
 
+#include "curb_detection_ros/core/bezier.h"
 #include "curb_detection_ros/core/dbscan.h"
 #include "curb_detection_ros/core/feature_extractor.h"
 #include "curb_detection_ros/core/history_matching.h"
-#include "curb_detection_ros/core/polynomial.h"
 #include "curb_detection_ros/core/tracking_path.h"
 
 namespace curb_detection {
 
 namespace {
 
-/// Returns @p config with tracker.fit_order = fit.order (fit.order is the only order).
-DetectorConfig normalizeConfig(DetectorConfig config) {
-  config.tracker.fit_order = config.fit.order;
-  return config;
+/// Smallest number of points that a curve is fitted to.
+constexpr std::size_t kMinCurvePoints = CubicBezier::kControlPoints;
+
+/// The clusters of a frame reduced to the points that the curve goes through.
+struct RowClusters {
+  std::vector<Eigen::Vector2f> points;
+  DbscanResult clusters;  ///< the same clusters in the same order, as indices into points
+};
+
+/// nearestPointPerRow() of every cluster. What lies behind the curb (its far edge,
+/// the body of a parked car) is not compared with the tracked curb.
+RowClusters firstPointsPerRow(const std::vector<CurbPoint>& points, const DbscanResult& db) {
+  RowClusters rows;
+  for (const std::vector<std::size_t>& cluster : db.clusters) {
+    std::vector<CurbPoint> members;
+    members.reserve(cluster.size());
+    for (const std::size_t index : cluster) {
+      members.push_back(points[index]);
+    }
+    std::vector<std::size_t> indices;
+    for (const CurbPoint& point : nearestPointPerRow(members)) {
+      indices.push_back(rows.points.size());
+      rows.points.push_back(point.position);
+    }
+    rows.clusters.clusters.push_back(std::move(indices));
+  }
+  return rows;
 }
 
 }  // namespace
 
 CurbDetector::CurbDetector(DetectorConfig config)
-    : config_(normalizeConfig(std::move(config))),
+    : config_(std::move(config)),
       preprocessor_(config_.preprocess),
       tracker_(config_.tracker),
       T_base_map_last_(Eigen::Matrix4f::Identity()) {}
 
 DetectionResult CurbDetector::process(const grid_map::GridMap& map,
-                                      const Eigen::Matrix4f& T_base_map,
-                                      const Eigen::Vector2d& robot_position) {
+                                      const Eigen::Matrix4f& T_base_map) {
   DetectionResult r;
-  const int order = config_.fit.order;
-  const std::size_t min_points = static_cast<std::size_t>(order + 1);
 
   // 1. Elevation preprocessing.
   ElevationPreprocessor::Output pre;
   const ElevationPreprocessor::Status preprocess_status =
-      preprocessor_.process(map, T_base_map, robot_position, pre);
+      preprocessor_.process(map, T_base_map, pre);
   r.elevation_local = std::move(pre.elevation_local);
+  r.ground = pre.ground;
   switch (preprocess_status) {
-    case ElevationPreprocessor::Status::kReferenceUnavailable:
-      r.status = DetectionStatus::kReferenceUnavailable;
-      return r;
     case ElevationPreprocessor::Status::kCropFailed:
       r.status = DetectionStatus::kCropFailed;
+      return r;
+    case ElevationPreprocessor::Status::kGroundUnavailable:
+      r.status = DetectionStatus::kGroundUnavailable;
       return r;
     case ElevationPreprocessor::Status::kOk:
       break;
@@ -58,7 +79,7 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
   classifyCurbCells(pre.crop_grid);
   r.crop_grid = std::move(pre.crop_grid);
   std::vector<CurbPoint> curb_cells = collectCurbPoints(*r.crop_grid);
-  if (curb_cells.size() < min_points) {
+  if (curb_cells.size() < kMinCurvePoints) {
     r.status = DetectionStatus::kNotEnoughFeaturePoints;
     return r;
   }
@@ -76,8 +97,7 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
 
   // 3. Clustering (B11: skipped if disabled). Without tracks the dominant
   // cluster is taken; with tracks the largest one that they do not contradict.
-  std::vector<Eigen::Vector2f> clustered;
-  std::vector<Eigen::Vector2f> clustered_cells;
+  std::vector<CurbPoint> clustered;
   if (config_.cluster.enable) {
     const auto min_neighbors = static_cast<std::size_t>(std::max(config_.cluster.min_points, 0));
     const DbscanResult db = runDbscan(cells, config_.cluster.radius, min_neighbors);
@@ -89,8 +109,9 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
     if (history.empty()) {
       id = selectDominantCluster(db);
     } else {
-      const HistorySelection selection =
-          selectClusterNearHistory(features, db, history, max_distance, min_points);
+      const RowClusters rows = firstPointsPerRow(curb_cells, db);
+      const HistorySelection selection = selectClusterNearHistory(
+          rows.points, rows.clusters, history, max_distance, kMinCurvePoints);
       if (selection.cluster) {
         id = static_cast<int>(*selection.cluster);
         r.history_distance = selection.distance;
@@ -112,30 +133,24 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
       }
     }
     if (id >= 0) {
-      clustered = gatherPoints(features, db.clusters[static_cast<std::size_t>(id)]);
-      clustered_cells = gatherPoints(cells, db.clusters[static_cast<std::size_t>(id)]);
+      for (const std::size_t index : db.clusters[static_cast<std::size_t>(id)]) {
+        clustered.push_back(curb_cells[index]);
+      }
     }
   } else {
-    clustered = features;
-    clustered_cells = cells;
+    clustered = curb_cells;
   }
-  r.clustered_points = toMatrix(clustered);
+  r.clustered_points = toMatrix(positions(clustered));
 
-  // 4. Single-frame robust fit, sampled at the rows of the crop grid.
-  if (clustered.size() < min_points) {
+  // 4. Curb of this frame: a curve through the first point of the cluster in
+  // each row, sampled at the map resolution.
+  const std::optional<CubicBezier> curve =
+      fitCubicBezier(toMatrix(positions(nearestPointPerRow(clustered))));
+  if (!curve) {
     r.status = DetectionStatus::kNotEnoughClusterPoints;
     return r;
   }
-  const std::optional<Eigen::VectorXf> coeffs = fitPolynomialRobust(
-      *r.clustered_points, order, robot_position, config_.fit.cauchy_loss_scale);
-  if (!coeffs) {
-    r.status = DetectionStatus::kNotEnoughClusterPoints;
-    return r;
-  }
-  const Eigen::Matrix2Xf cluster_cells = toMatrix(clustered_cells);
-  r.frame_curb_points = samplePolynomial(*coeffs, cluster_cells.row(0).minCoeff(),
-                                         cluster_cells.row(0).maxCoeff(),
-                                         static_cast<float>(map.getResolution()));
+  r.frame_curb_points = sampleBezier(*curve, static_cast<float>(map.getResolution()));
 
   // 5. This frame has a fit: its pose is the one the next motion starts from.
   T_base_map_last_ = T_base_map;
@@ -145,16 +160,11 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
   r.predicted_track_points = tracker_.lastPredictedPositions();
 
   // 7. Tracking path (B10: none if the fit of the tracks is unavailable).
-  r.tracking_path =
-      generateTrackingPath(tracker_.trackPositions(), order, config_.path.sample_interval);
+  r.tracking_path = generateTrackingPath(tracker_.trackPositions(), config_.path.sample_interval);
   if (!r.tracking_path) {
     r.status = DetectionStatus::kTrackingPathUnavailable;
   }
   return r;
-}
-
-const std::optional<HeightReference>& CurbDetector::heightReference() const {
-  return preprocessor_.heightReference();
 }
 
 const CurbTracker& CurbDetector::tracker() const { return tracker_; }

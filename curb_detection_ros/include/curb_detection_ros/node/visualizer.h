@@ -60,7 +60,7 @@ class Visualizer {
   void publishFilteredElevationMap(const Eigen::MatrixXf& elevation, const grid_map::GridMap& map,
                                    const std_msgs::msg::Header& header) const;
 
-  /// Publishes the crop grid cells (x, y, height) on crop_elevation_map (base frame).
+  /// Publishes the known crop grid cells (x, y, height) on crop_elevation_map (base frame).
   void publishCropGrid(const CropGrid& grid, const std_msgs::msg::Header& header) const;
 
   /// Publishes the curb feature points on curb_before_filter (base frame).

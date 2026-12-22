@@ -22,5 +22,5 @@
     min_height: -1.0
     max_height: 1.5
     fusion_weight: 0.5
-    hole_fill_passes: 4
-    hole_fill_min_neighbours: 3
+    # Widest gap between measured cells that is filled in the map [cells].
+    max_hole_size: 8

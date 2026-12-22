@@ -35,14 +35,12 @@ std::string stripLeadingSlash(const std::string& frame) {
 void logStatus(const rclcpp::Logger& logger, DetectionStatus status) {
   // No default label, so that -Wswitch reports a missing status.
   switch (status) {
-    case DetectionStatus::kReferenceUnavailable:
-      RCLCPP_ERROR(logger,
-                   "Cannot find the index of the robot position or of the curb reference cell in "
-                   "the hit map.");
-      RCLCPP_ERROR(logger, "Elevation Map Preprocess Failed!");
-      break;
     case DetectionStatus::kCropFailed:
       RCLCPP_ERROR(logger, "Cannot crop the elevation map!");
+      RCLCPP_ERROR(logger, "Elevation Map Preprocess Failed!");
+      break;
+    case DetectionStatus::kGroundUnavailable:
+      RCLCPP_ERROR(logger, "The elevation map has no known height ahead of the vehicle!");
       RCLCPP_ERROR(logger, "Elevation Map Preprocess Failed!");
       break;
     case DetectionStatus::kNotEnoughFeaturePoints:
@@ -78,8 +76,6 @@ CurbDetectionNode::CurbDetectionNode(const rclcpp::NodeOptions& options)
   grid_map_sub_ = create_subscription<grid_map_msgs::msg::GridMap>(
       "/elevation_mapping/elevation_map_raw", inputQoS(),
       std::bind(&CurbDetectionNode::gridMapCallback, this, _1));
-  odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-      "/odom", inputQoS(), std::bind(&CurbDetectionNode::odomCallback, this, _1));
   tracking_path_pub_ =
       create_publisher<sensor_msgs::msg::PointCloud2>("/tracking_path", trackingPathQoS());
   // ROS time (the node clock), like the timer of the former ROS1 node (H20).
@@ -126,25 +122,15 @@ void CurbDetectionNode::gridMapCallback(const grid_map_msgs::msg::GridMap::Const
   has_map_ = true;
 }
 
-void CurbDetectionNode::odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr& msg) {
-  robot_position_ = Eigen::Vector2d(msg->pose.pose.position.x, msg->pose.pose.position.y);
-  has_odom_ = true;
-}
-
 void CurbDetectionNode::timerCallback() {
   if (!has_map_) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No elevation map!");
     return;
   }
-  if (!has_odom_) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No odom!");
-    return;
-  }
 
-  // 1. remove the NaN values of the stored map (in place, idempotent)
-  grid_map::Matrix& elevation = map_.get(config_.detector.preprocess.elevation_layer);
-  replaceNaN(elevation);
-  visualizer_.publishElevationMap(elevation, map_, map_header_);
+  // 1. show the received map
+  visualizer_.publishElevationMap(map_[config_.detector.preprocess.elevation_layer], map_,
+                                  map_header_);
 
   // 2. look up the transform from the map frame to the robot frame at the map stamp
   Eigen::Matrix4f T_base_map;
@@ -155,14 +141,11 @@ void CurbDetectionNode::timerCallback() {
   }
 
   // 3. run the detection pipeline
-  const bool had_reference = detector_.heightReference().has_value();
-  const DetectionResult result = detector_.process(map_, T_base_map, robot_position_);
-  const auto& reference = detector_.heightReference();
-  if (!had_reference && reference) {
-    RCLCPP_INFO(get_logger(), "Reference heights determined: curb = %f, ground = %f",
-                reference->curb, reference->ground);
+  const DetectionResult result = detector_.process(map_, T_base_map);
+  if (result.ground) {
+    RCLCPP_DEBUG(get_logger(), "Ground at %.3f m (standard deviation %.3f m, %d cells)",
+                 result.ground->height, result.ground->deviation, result.ground->cells);
   }
-
   if (result.history_dropped) {
     RCLCPP_WARN(get_logger(),
                 "Every cluster lay beside the tracked curb in %d frames in a row: tracks "

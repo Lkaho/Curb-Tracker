@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(curb_detection_ros)
 
-## C++17 (the core uses std::optional; newer Ceres and GTest releases require it)
+## C++17 (the core uses std::optional; newer GTest releases require it)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -11,7 +11,6 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
-find_package(Ceres REQUIRED)
 find_package(grid_map_core REQUIRED)
 
 ###########
@@ -34,6 +33,7 @@ target_include_directories(curb_detection_kdtree PUBLIC ${CMAKE_CURRENT_SOURCE_D
 # former ROS1 build shipped libcurb_detection_core.so, and the library is
 # exported to downstream packages as curb_detection_ros::curb_detection_core.
 add_library(curb_detection_core SHARED
+  src/core/bezier.cpp
   src/core/config.cpp
   src/core/curb_detector.cpp
   src/core/curb_tracker.cpp
@@ -42,7 +42,6 @@ add_library(curb_detection_core SHARED
   src/core/feature_extractor.cpp
   src/core/history_matching.cpp
   src/core/kalman_filter.cpp
-  src/core/polynomial.cpp
   src/core/tracking_path.cpp
   src/core/types.cpp
 )
@@ -53,13 +52,13 @@ target_include_directories(curb_detection_core PUBLIC
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
 )
 # Eigen and grid_map_core are part of the public API (Eigen types everywhere,
-# GridMap in the preprocessing interface); the robust-fitting solver and the
-# kd-tree are private. Include directories of imported targets are SYSTEM for
+# GridMap in the preprocessing interface); the kd-tree is private. Include
+# directories of imported targets are SYSTEM for
 # their consumers, so warnings from third-party headers stay out of the
 # -Wall -Wextra builds.
 target_link_libraries(curb_detection_core
   PUBLIC Eigen3::Eigen grid_map_core::grid_map_core
-  PRIVATE curb_detection_kdtree Ceres::ceres
+  PRIVATE curb_detection_kdtree
 )
 target_compile_options(curb_detection_core PRIVATE -Wall -Wextra)
 
@@ -67,7 +66,6 @@ target_compile_options(curb_detection_core PRIVATE -Wall -Wextra)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
-find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(grid_map_ros REQUIRED)
@@ -95,7 +93,6 @@ ament_target_dependencies(curb_detection_node_lib SYSTEM PUBLIC
   rclcpp
   std_msgs
   sensor_msgs
-  nav_msgs
   geometry_msgs
   visualization_msgs
   grid_map_core
@@ -155,7 +152,8 @@ if(BUILD_TESTING)
     test/core/main.cpp
     test/core/test_dbscan.cpp
     test/core/test_history_matching.cpp
-    test/core/test_polynomial.cpp
+    test/core/test_types.cpp
+    test/core/test_bezier.cpp
     test/core/test_elevation_preprocessor.cpp
     test/core/test_feature_extractor.cpp
     test/core/test_kalman_filter.cpp
@@ -195,6 +193,7 @@ if(BUILD_TESTING)
   add_executable(curb_detection_synthetic_inputs test/node/synthetic_inputs.cpp)
   # Plain signature, as for the executable.
   target_link_libraries(curb_detection_synthetic_inputs curb_detection_node_lib)
+  ament_target_dependencies(curb_detection_synthetic_inputs nav_msgs)
   target_compile_options(curb_detection_synthetic_inputs PRIVATE -Wall -Wextra)
 
   # Launch tests: they start the node through the installed launch file. Each

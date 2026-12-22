@@ -5,8 +5,6 @@
 #include <limits>
 #include <utility>
 
-#include "curb_detection_ros/core/polynomial.h"
-
 namespace curb_detection {
 
 namespace {
@@ -86,38 +84,10 @@ void CurbTracker::update(const std::vector<Eigen::Vector2f>& measurements,
   }
 
   // 6. New tracks from the unmatched measurements.
-  bool has_unmatched = false;
-  for (const bool is_matched : matched) {
-    if (!is_matched) {
-      has_unmatched = true;
-      break;
-    }
-  }
-  if (!has_unmatched) {
-    return;
-  }
-  // The prior fit uses the tracks after steps 3 and 5 only, not the new tracks.
-  const auto coeffs = fitPolynomial(trackPositions(), config_.fit_order);
   for (std::size_t i = 0; i < measurements.size(); ++i) {
-    if (matched[i]) {
-      continue;
+    if (!matched[i]) {
+      tracks_.push_back(makeTrack(measurements[i].x(), measurements[i].y()));
     }
-    const Eigen::Vector2f& m = measurements[i];
-    // Prior y: the fit at the measurement x (B8), or the measured y without a fit (B9).
-    double prior_y = m.y();
-    if (coeffs) {
-      prior_y = 0.0;
-      const int n = static_cast<int>(coeffs->size()) - 1;
-      for (int j = 0; j <= n; ++j) {
-        prior_y += (*coeffs)(j) * std::pow(static_cast<double>(m.x()), n - j);
-      }
-    }
-    CurbTrack track = makeTrack(m.x(), static_cast<float>(prior_y));
-    track.filter.predict(I4);
-    track.filter.update(I4, toMeasurement(m));
-    track.position = track.filter.state().head<2>().cast<float>();
-    track.age = 0;
-    tracks_.push_back(std::move(track));
   }
 }
 

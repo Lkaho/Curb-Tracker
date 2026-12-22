@@ -55,13 +55,8 @@ struct CurbTrack {
  *    already updated in this call is first predicted with A = I4 (state
  *    unchanged, P += Q), so that the singular R never meets a singular P (see
  *    KalmanFilter). Every update is therefore preceded by a predict.
- * 6. Unmatched measurements, in order, become new tracks. Their y prior is the
- *    polynomial of order fit_order fitted once to the track positions after
- *    steps 3 and 5, evaluated at the measurement x; if the fit is unavailable
- *    (fitPolynomial() returns std::nullopt: fewer than fit_order + 1 tracks,
- *    or fit_order < 0) the prior is the measured y. Each new track is
- *    predicted with I4 and updated with its measurement in the same call, and
- *    starts with age 0.
+ * 6. Unmatched measurements, in order, become new tracks like those of step 1
+ *    (state = measurement, age 0).
  *
  * T_curr_prev maps points from the previous base frame to the current one
  * (CurbDetector passes T_base_map * T_base_map_last^-1). It is applied exactly
@@ -74,7 +69,7 @@ class CurbTracker {
   /**
    * @brief Creates a tracker without tracks.
    *
-   * @param config Association, ageing, noise and prior parameters.
+   * @param config Association, ageing and noise parameters.
    */
   explicit CurbTracker(TrackerConfig config);
 

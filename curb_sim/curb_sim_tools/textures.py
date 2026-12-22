@@ -5,8 +5,8 @@ that the package needs no image from elsewhere.
 Asphalt, concrete and grass are 512 x 512 pixels for 4 m x 4 m (materials that
 follow the world axes), the curb and the pavement 512 x 512 pixels for
 1 m x 1 m (their texture coordinates are metres along and across the road),
-and a facade 512 x 256 pixels for one bay of 4 m of one storey of 3 m, with
-two windows.
+the road divider 512 x 512 pixels for 2 m x 2 m, and a facade 512 x 256 pixels
+for one bay of 4 m of one storey of 3 m, with two windows.
 """
 
 import functools
@@ -85,6 +85,22 @@ def sidewalk(rng):
     return _image((172, 168, 160), shade)
 
 
+def divider(rng):
+    """
+    One piece of a road divider of orange plastic, 2 m long: u (columns) along
+    the road with a joint at u = 0, v around the cross-section from the foot of
+    its face, with a white reflective stripe on the upper part of the face.
+    """
+    shade = 0.012 * rng.standard_normal((SIZE, SIZE)) + 0.025 * _smooth_noise(rng, 4)
+    image = _image((232, 112, 28), shade).astype(float)
+    # Row 0 is v = 1 (the image is stored from the top): 2 m of the section.
+    top, bottom = SIZE - int(0.66 / 2.0 * SIZE), SIZE - int(0.52 / 2.0 * SIZE)
+    image[top:bottom, 40:-40] = (236, 236, 232)
+    image[:, :6] *= 0.35
+    image[:, 6:12] *= 0.75
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
 #: Wall colours of the facades (plaster, concrete, brick).
 FACADE_WALLS = {'a': (222, 208, 178), 'b': (188, 192, 196), 'c': (168, 112, 88)}
 
@@ -125,6 +141,7 @@ TEXTURES = {
     'curb_sim_sidewalk.jpg': sidewalk,
     **{f'curb_sim_facade_{key}.jpg': functools.partial(facade, wall=wall)
        for key, wall in FACADE_WALLS.items()},
+    'curb_sim_divider.jpg': divider,
 }
 
 

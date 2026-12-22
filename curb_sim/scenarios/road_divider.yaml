@@ -1,0 +1,18 @@
+title: Curb and road divider
+description: >
+  A curb of 0.15 m that gives way to a road divider of 0.81 m and comes back,
+  twice, on a straight and in a bend: five times the height from one metre to
+  the next.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 42]
+  - [arc, 22, -50]
+  - [line, 12]
+  - [arc, 22, 45]
+  - [line, 60]
+dividers: [[20, 34], [47, 72]]
+spawn_s: 3.0
+goal_s: 90.0
+duration: 95.0
+scenery: {seed: 32}

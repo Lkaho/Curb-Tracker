@@ -31,10 +31,8 @@ struct ElevationMapperConfig {
   double max_height = 1.5;
   /// Weight of a new scan in the fused height (exponential moving average), in (0, 1].
   double fusion_weight = 0.5;
-  /// Hole filling of the exported map: number of passes (>= 0) ...
-  int hole_fill_passes = 2;
-  /// ... and the number of valid 8-neighbours (1..8) an empty cell needs to be filled.
-  int hole_fill_min_neighbours = 3;
+  /// Widest gap between measured cells that is filled in the exported map [cells], >= 0.
+  int max_hole_size = 4;
 };
 
 /// Returns one message per broken rule of @p config (empty when valid).
@@ -69,7 +67,7 @@ class ElevationMapper {
   /**
    * @brief Copy of the map to publish: default start index (storage index ==
    * logical index, which the curb detector's reference cell relies on) and
-   * small holes filled with the mean of their neighbours.
+   * small holes filled, see fillHoles().
    */
   grid_map::GridMap exportMap() const;
 
@@ -82,13 +80,18 @@ class ElevationMapper {
 };
 
 /**
- * @brief Fills empty (NaN) cells of @p data that have at least
- * @p min_neighbours valid 8-neighbours with the mean of those neighbours;
- * repeated @p passes times, each pass on the result of the previous one.
+ * @brief Fills the empty (NaN) cells of @p data that lie in a gap of at most
+ * @p max_gap cells between two measured cells of their row, their column or one
+ * of their diagonals, with the lower one of these two cells (of the shortest
+ * gap if there are several).
+ *
+ * The lower one, because the LiDAR misses a cell when something higher hides
+ * it: the top of a curb must not grow over the road. The border of the mapped
+ * area stays where it is.
  *
  * Neighbours are taken in matrix index space, so the map must have the
  * default start index.
  */
-void fillHoles(Eigen::MatrixXf& data, int passes, int min_neighbours);
+void fillHoles(Eigen::MatrixXf& data, int max_gap);
 
 }  // namespace curb_sim

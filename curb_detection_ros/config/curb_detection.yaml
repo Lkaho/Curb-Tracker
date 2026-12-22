@@ -65,10 +65,11 @@
     # must be >= 0.
     crop_y: 3.0
 
-    # Polynomial order of the single-frame robust fit, of the track prior fit
-    # and of the tracking path fit; every "at least fit_order + 1 points"
-    # check uses it. Type integer, default 3, must be >= 0.
-    fit_order: 2
+    # Diameter of the wheels of the vehicle [m]. The height of the ground is
+    # estimated in every map from the cells between the vehicle and the curb: a
+    # height difference of more than 0.3 times the diameter is not ground. Type
+    # double, default 0.33 (AgileX Hunter 2.0), must be > 0.
+    wheel_diameter: 0.33
 
     # Run DBSCAN on the curb feature points and keep one cluster (the dominant
     # one, or see chamfer_distance_threshold); false keeps all feature points.
@@ -89,36 +90,21 @@
     # mean nearest-point distance in both directions, over the range along x
     # that both cover) is this value or more is rejected: it lies beside the
     # tracked curb, like the far edge of the curb or an object on the road.
-    # Of the other clusters the largest is taken. A cluster ahead of or behind
+    # Of a cluster only the point nearest to the vehicle in each row counts.
+    # Of the other clusters the longest is taken. A cluster ahead of or behind
     # the tracked part cannot be compared and is taken only if it has more
-    # points than every rejected cluster. A frame in which nothing can be
+    # rows than every rejected cluster. A frame in which nothing can be
     # taken is skipped; after 3 such frames in a row the next one removes the
     # tracks and starts again with the dominant cluster.
     # 0 switches the comparison off: every frame takes its dominant cluster,
-    # as the original implementation did. Type double, default 0.15 (1.5
-    # cells of a 0.1 m map), must be >= 0 when ENABLE_DBSCAN is true.
-    chamfer_distance_threshold: 0.15
+    # as the original implementation did. Type double, default 0.25 (less
+    # than the width of a curb), must be >= 0 when ENABLE_DBSCAN is true.
+    chamfer_distance_threshold: 0.25
 
     # Association gate between a measurement and its nearest track [m]
     # (strictly less than). Type double, default 0.2, not validated.
     distance_threshold: 0.1
 
-    # Spacing of the /tracking_path samples along x [m]. Type double (stored
-    # as float), default 0.2, must be > 0.
+    # Distance between neighbouring /tracking_path samples along the path [m].
+    # Type double (stored as float), default 0.2, must be > 0.
     waypoints_sample_interval: 0.05
-
-    # Grid map cell whose height (transformed into the base frame) becomes the
-    # curb reference height. The reference heights are determined once, at the
-    # first processed map, and never updated (Q5): this cell must lie on the
-    # curb top in that map. The binarization threshold is this height - 0.1 m.
-    # Index (0, 0) is the +x/+y corner of a map with the default start index;
-    # with resolution res, length lx x ly and centre c, cell (row, col) is
-    # centred at c + (lx/2 - (row + 0.5) res, ly/2 - (col + 0.5) res).
-    # The defaults are the former hard-coded cell (30, 5).
-    # Row [cell]. Type integer, default 30, must be >= 0 (outside the map:
-    # kReferenceUnavailable).
-    curb_reference_row: 30
-
-    # Column [cell]. Type integer, default 5, must be >= 0 (outside the map:
-    # kReferenceUnavailable).
-    curb_reference_col: 5

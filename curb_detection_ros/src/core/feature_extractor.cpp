@@ -1,6 +1,8 @@
 #include "curb_detection_ros/core/feature_extractor.h"
 
 #include <algorithm>
+#include <cmath>
+#include <map>
 
 namespace curb_detection {
 
@@ -19,6 +21,7 @@ bool isCurbCell(const CropGrid& grid, int row, int col) {
     if (r < 0 || r >= grid.rows() || c < 0 || c >= grid.cols()) {
       continue;
     }
+    // Both comparisons are false if one of the heights is unknown (NaN).
     const float neighbour = grid.at(r, c).height;
     if (neighbour < height) {
       return true;
@@ -64,6 +67,34 @@ void removeFarEdgePoints(std::vector<CurbPoint>& points, double margin) {
                                 return static_cast<double>(point.cell.x()) > limit;
                               }),
                points.end());
+}
+
+std::vector<CurbPoint> nearestPointPerRow(const std::vector<CurbPoint>& points) {
+  if (points.empty()) {
+    return {};
+  }
+  const auto rearmost = std::min_element(
+      points.begin(), points.end(), [](const CurbPoint& a, const CurbPoint& b) {
+        if (a.cell.x() != b.cell.x()) {
+          return a.cell.x() < b.cell.x();
+        }
+        return std::abs(a.cell.y()) < std::abs(b.cell.y());
+      });
+  const float side = rearmost->cell.y() >= 0.f ? 1.f : -1.f;
+  // The cells of a row have the same x, bit for bit (cropToBaseGrid()).
+  std::map<float, CurbPoint> rows;
+  for (const CurbPoint& point : points) {
+    const auto [row, inserted] = rows.emplace(point.cell.x(), point);
+    if (!inserted && side * point.cell.y() < side * row->second.cell.y()) {
+      row->second = point;
+    }
+  }
+  std::vector<CurbPoint> nearest;
+  nearest.reserve(rows.size());
+  for (const auto& row : rows) {
+    nearest.push_back(row.second);
+  }
+  return nearest;
 }
 
 std::vector<Eigen::Vector2f> cellCentres(const std::vector<CurbPoint>& points) {

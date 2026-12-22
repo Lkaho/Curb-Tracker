@@ -86,12 +86,9 @@ class ElevationMapNode : public rclcpp::Node {
     config.fusion_weight = declare_parameter<double>(
         "fusion_weight", config.fusion_weight,
         describe("Weight of a new scan in the fused cell height, in (0, 1]."));
-    config.hole_fill_passes = static_cast<int>(declare_parameter<int64_t>(
-        "hole_fill_passes", config.hole_fill_passes,
-        describe("Hole filling passes of the published map, >= 0.")));
-    config.hole_fill_min_neighbours = static_cast<int>(declare_parameter<int64_t>(
-        "hole_fill_min_neighbours", config.hole_fill_min_neighbours,
-        describe("Valid 8-neighbours an empty cell needs to be filled, in [1, 8].")));
+    config.max_hole_size = static_cast<int>(declare_parameter<int64_t>(
+        "max_hole_size", config.max_hole_size,
+        describe("Widest gap that is filled in the published map [cells], >= 0.")));
 
     std::vector<std::string> errors = validate(config);
     if (!(min_range_ >= 0.0)) {

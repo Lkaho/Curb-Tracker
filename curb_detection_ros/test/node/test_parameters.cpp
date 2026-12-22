@@ -37,14 +37,12 @@ const std::vector<std::pair<std::string, rclcpp::ParameterType>> kParameters = {
     {"crop_x_low", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"crop_x_up", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"crop_y", rclcpp::ParameterType::PARAMETER_DOUBLE},
-    {"fit_order", rclcpp::ParameterType::PARAMETER_INTEGER},
+    {"wheel_diameter", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"ENABLE_DBSCAN", rclcpp::ParameterType::PARAMETER_BOOL},
     {"dbscan_radius", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"min_p_in_radius", rclcpp::ParameterType::PARAMETER_INTEGER},
     {"distance_threshold", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"waypoints_sample_interval", rclcpp::ParameterType::PARAMETER_DOUBLE},
-    {"curb_reference_row", rclcpp::ParameterType::PARAMETER_INTEGER},
-    {"curb_reference_col", rclcpp::ParameterType::PARAMETER_INTEGER},
     {"chamfer_distance_threshold", rclcpp::ParameterType::PARAMETER_DOUBLE},
 };
 
@@ -86,28 +84,24 @@ TEST(Parameters, DefaultsMatchBaseline) {
   EXPECT_EQ(config.detector.preprocess.crop.x_low, 0.0);
   EXPECT_EQ(config.detector.preprocess.crop.x_up, 0.0);
   EXPECT_EQ(config.detector.preprocess.crop.y, 0.0);
-  EXPECT_EQ(config.detector.fit.order, 3);
   EXPECT_TRUE(config.detector.cluster.enable);
   EXPECT_EQ(config.detector.cluster.radius, 0.2f);
   EXPECT_EQ(config.detector.cluster.min_points, 100);
   EXPECT_EQ(config.detector.tracker.distance_threshold, 0.2);
   EXPECT_EQ(config.detector.path.sample_interval, 0.2f);
-  // The former hard-coded reference cell (30, 5).
-  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
-  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
-  // Not in the baseline: the comparison of the clusters with the tracked curb.
-  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.15);
+  // Not in the baseline: the wheel diameter and the comparison of the clusters
+  // with the tracked curb.
+  EXPECT_EQ(config.detector.preprocess.wheel_diameter, 0.33);
+  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.25);
 
   // Fields without a parameter keep their DetectorConfig defaults.
   const DetectorConfig defaults;
-  EXPECT_EQ(config.detector.preprocess.curb_reference_row, defaults.preprocess.curb_reference_row);
-  EXPECT_EQ(config.detector.preprocess.curb_reference_col, defaults.preprocess.curb_reference_col);
+  EXPECT_EQ(config.detector.preprocess.wheel_diameter, defaults.preprocess.wheel_diameter);
   EXPECT_EQ(config.detector.preprocess.elevation_layer, defaults.preprocess.elevation_layer);
   EXPECT_EQ(config.detector.preprocess.median_kernel_size, defaults.preprocess.median_kernel_size);
   EXPECT_EQ(config.detector.feature.far_edge_margin, defaults.feature.far_edge_margin);
   EXPECT_EQ(config.detector.tracker.max_track_age, defaults.tracker.max_track_age);
   EXPECT_EQ(config.detector.tracker.process_noise, defaults.tracker.process_noise);
-  EXPECT_EQ(config.detector.fit.cauchy_loss_scale, defaults.fit.cauchy_loss_scale);
   EXPECT_EQ(config.detector.cluster.max_history_misses, defaults.cluster.max_history_misses);
   EXPECT_EQ(config.detector.cluster.history_distance_threshold,
             defaults.cluster.history_distance_threshold);
@@ -131,15 +125,13 @@ TEST(Parameters, ShippedYamlLoads) {
   EXPECT_EQ(config.detector.preprocess.crop.x_low, 2.0);
   EXPECT_EQ(config.detector.preprocess.crop.x_up, 3.0);
   EXPECT_EQ(config.detector.preprocess.crop.y, 3.0);
-  EXPECT_EQ(config.detector.fit.order, 2);
   EXPECT_TRUE(config.detector.cluster.enable);
   EXPECT_EQ(config.detector.cluster.radius, 0.2f);
   EXPECT_EQ(config.detector.cluster.min_points, 3);
   EXPECT_EQ(config.detector.tracker.distance_threshold, 0.1);
   EXPECT_EQ(config.detector.path.sample_interval, 0.05f);
-  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
-  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
-  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.15);
+  EXPECT_EQ(config.detector.preprocess.wheel_diameter, 0.33);
+  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.25);
   EXPECT_EQ(countLogs(name, kEmptyCropWarning), warnings_before);
 }
 
@@ -164,28 +156,25 @@ TEST(Parameters, IntegerAcceptedForDouble) {
 }
 
 TEST(Parameters, IntegralDoubleAcceptedForInteger) {
-  const auto node =
-      makeNode("params_double_for_integer", {{"fit_order", 2.0}, {"min_p_in_radius", 3.0}});
+  const auto node = makeNode("params_double_for_integer", {{"min_p_in_radius", 3.0}});
   const NodeConfig config = loadNodeConfig(*node);
 
-  EXPECT_EQ(config.detector.fit.order, 2);
   EXPECT_EQ(config.detector.cluster.min_points, 3);
-  for (const char* name : {"fit_order", "min_p_in_radius"}) {
-    EXPECT_EQ(node->get_parameter(name).get_type(), rclcpp::ParameterType::PARAMETER_INTEGER)
-        << name;
-  }
-  EXPECT_EQ(node->get_parameter("fit_order").as_int(), 2);
+  EXPECT_EQ(node->get_parameter("min_p_in_radius").get_type(),
+            rclcpp::ParameterType::PARAMETER_INTEGER);
   EXPECT_EQ(node->get_parameter("min_p_in_radius").as_int(), 3);
 }
 
 TEST(Parameters, InvalidValuesListAllErrors) {
   const std::string name = "params_invalid_values";
   const std::size_t warnings_before = countLogs(name, kEmptyCropWarning);
-  const auto node = makeNode(name, {{"curb_detection_rate", 0.0}, {"fit_order", -1}});
+  const auto node = makeNode(name, {{"curb_detection_rate", 0.0}, {"min_p_in_radius", -1}});
   const std::string error = loadError(*node);
 
   EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
-  EXPECT_NE(error.find("\n  - fit.order (fit_order) must be >= 0, got -1"), std::string::npos)
+  EXPECT_NE(error.find("\n  - cluster.min_points (min_p_in_radius) must be >= 1 when "
+                       "cluster.enable (ENABLE_DBSCAN) is true, got -1"),
+            std::string::npos)
       << error;
   EXPECT_NE(error.find("\n  - detection_rate (curb_detection_rate) must be > 0, got 0"),
             std::string::npos)
@@ -196,14 +185,14 @@ TEST(Parameters, InvalidValuesListAllErrors) {
 }
 
 TEST(Parameters, WrongTypesAreReportedWithOtherErrors) {
-  const auto node = makeNode("params_wrong_types", {{"fit_order", 2.5},
+  const auto node = makeNode("params_wrong_types", {{"min_p_in_radius", 2.5},
                                                     {"ENABLE_DBSCAN", "maybe"},
                                                     {"map_frame_id", 5},
                                                     {"curb_detection_rate", 0.0}});
   const std::string error = loadError(*node);
 
   EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
-  EXPECT_NE(error.find("\n  - fit_order must be an integer, got 2.5"), std::string::npos)
+  EXPECT_NE(error.find("\n  - min_p_in_radius must be an integer, got 2.5"), std::string::npos)
       << error;
   EXPECT_NE(error.find("\n  - ENABLE_DBSCAN: "), std::string::npos) << error;
   EXPECT_NE(error.find("\n  - map_frame_id: "), std::string::npos) << error;
@@ -218,19 +207,22 @@ TEST(Parameters, WrongTypesAreReportedWithOtherErrors) {
 
 TEST(Parameters, IntegerOutOfRangeIsRejected) {
   // int64_t{1} << 40: rclcpp::ParameterValue(long long) is ambiguous on Humble.
-  const auto node =
-      makeNode("params_int_range", {{"fit_order", int64_t{1} << 40}, {"min_p_in_radius", -1e10}});
+  const auto node = makeNode("params_int_range", {{"min_p_in_radius", int64_t{1} << 40}});
   const std::string error = loadError(*node);
-
   EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
-  EXPECT_NE(error.find("\n  - fit_order must be within the int range, got 1099511627776"),
+  EXPECT_NE(error.find("\n  - min_p_in_radius must be within the int range, got 1099511627776"),
             std::string::npos)
       << error;
+  EXPECT_EQ(countOccurrences(error, "\n  - "), 1u) << error;
+
   // An integral double is converted first and then range-checked.
-  EXPECT_NE(error.find("\n  - min_p_in_radius must be within the int range, got -10000000000"),
+  const auto from_double = makeNode("params_int_range_double", {{"min_p_in_radius", -1e10}});
+  const std::string double_error = loadError(*from_double);
+  EXPECT_NE(double_error.find("\n  - min_p_in_radius must be within the int range, "
+                              "got -10000000000"),
             std::string::npos)
-      << error;
-  EXPECT_EQ(countOccurrences(error, "\n  - "), 2u) << error;
+      << double_error;
+  EXPECT_EQ(countOccurrences(double_error, "\n  - "), 1u) << double_error;
 }
 
 TEST(Parameters, DescriptorsAreReadOnlyAndDescribed) {
@@ -258,33 +250,20 @@ TEST(Parameters, DescriptorsAreReadOnlyAndDescribed) {
   }
 }
 
-TEST(Parameters, ReferenceCellIsConfigurable) {
-  const auto node =
-      makeNode("params_reference_cell", {{"curb_reference_row", 49}, {"curb_reference_col", 41.0}});
-  const NodeConfig config = loadNodeConfig(*node);
-
-  EXPECT_EQ(config.detector.preprocess.curb_reference_row, 49);
-  EXPECT_EQ(config.detector.preprocess.curb_reference_col, 41);
-  EXPECT_EQ(node->get_parameter("curb_reference_col").get_type(),
-            rclcpp::ParameterType::PARAMETER_INTEGER);
+TEST(Parameters, WheelDiameterIsConfigurable) {
+  const auto node = makeNode("params_wheel", {{"wheel_diameter", 0.5}});
+  EXPECT_EQ(loadNodeConfig(*node).detector.preprocess.wheel_diameter, 0.5);
 }
 
-TEST(Parameters, NegativeReferenceCellIsRejected) {
-  const auto node =
-      makeNode("params_reference_cell_negative",
-               {{"curb_reference_row", -1}, {"curb_reference_col", -2}, {"fit_order", 2.5}});
+TEST(Parameters, NonPositiveWheelDiameterIsRejected) {
+  const auto node = makeNode("params_wheel_zero", {{"wheel_diameter", 0.0}});
   const std::string error = loadError(*node);
 
   EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
-  EXPECT_NE(error.find("\n  - fit_order must be an integer, got 2.5"), std::string::npos)
-      << error;
-  EXPECT_NE(error.find("\n  - preprocess.curb_reference_row must be >= 0, got -1"),
+  EXPECT_NE(error.find("\n  - preprocess.wheel_diameter (wheel_diameter) must be > 0, got 0"),
             std::string::npos)
       << error;
-  EXPECT_NE(error.find("\n  - preprocess.curb_reference_col must be >= 0, got -2"),
-            std::string::npos)
-      << error;
-  EXPECT_EQ(countOccurrences(error, "\n  - "), 3u) << error;
+  EXPECT_EQ(countOccurrences(error, "\n  - "), 1u) << error;
 }
 
 TEST(Parameters, ChamferDistanceThresholdIsConfigurable) {
@@ -316,14 +295,16 @@ TEST(Parameters, NegativeChamferDistanceThresholdIsRejected) {
 }
 
 TEST(Parameters, UnknownKeysAreIgnored) {
-  // A nested ROS1-style key and an unknown name.
+  // A nested ROS1-style key, a removed parameter and an unknown name.
   const auto node =
-      makeNode("params_unknown_keys", {{"curb_detection.fit_order", 7}, {"no_such_parameter", 1}});
+      makeNode("params_unknown_keys",
+               {{"curb_detection.min_p_in_radius", 7}, {"fit_order", 2}, {"no_such_parameter", 1}});
   const NodeConfig config = loadNodeConfig(*node);
 
-  EXPECT_EQ(config.detector.fit.order, 3);
+  EXPECT_EQ(config.detector.cluster.min_points, 100);
   EXPECT_FALSE(node->has_parameter("no_such_parameter"));
-  EXPECT_FALSE(node->has_parameter("curb_detection.fit_order"));
+  EXPECT_FALSE(node->has_parameter("fit_order"));
+  EXPECT_FALSE(node->has_parameter("curb_detection.min_p_in_radius"));
 }
 
 }  // namespace

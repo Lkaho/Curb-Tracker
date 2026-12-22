@@ -3,8 +3,8 @@ Start the curb_detection node of curb_detection_ros, optionally with rviz2.
 
 Usage:
   ros2 launch curb_detection_ros curb_detection.launch.py [config:=<file>]
-      [odom_topic:=<topic>] [elevation_map_topic:=<topic>]
-      [tracking_path_topic:=<topic>] [use_sim_time:=true] [rviz:=true]
+      [elevation_map_topic:=<topic>] [tracking_path_topic:=<topic>]
+      [use_sim_time:=true] [rviz:=true]
 
 The node is named curb_detection. The former ROS1 launch file had to use this
 name, because the node read its parameters from the /curb_detection/
@@ -39,9 +39,6 @@ def generate_launch_description():
             description='ROS2 parameter file of the node ("/**" and ros__parameters); '
                         'the default is the example file installed with this package.'),
         DeclareLaunchArgument(
-            'odom_topic', default_value='/odom',
-            description='Odometry input (nav_msgs/msg/Odometry); remaps /odom.'),
-        DeclareLaunchArgument(
             'elevation_map_topic', default_value='/elevation_mapping/elevation_map_raw',
             description='Elevation map input (grid_map_msgs/msg/GridMap); '
                         'remaps /elevation_mapping/elevation_map_raw.'),
@@ -68,7 +65,6 @@ def generate_launch_description():
             output='screen',
             parameters=[LaunchConfiguration('config'), {'use_sim_time': use_sim_time}],
             remappings=[
-                ('/odom', LaunchConfiguration('odom_topic')),
                 ('/elevation_mapping/elevation_map_raw',
                  LaunchConfiguration('elevation_map_topic')),
                 ('/tracking_path', LaunchConfiguration('tracking_path_topic')),

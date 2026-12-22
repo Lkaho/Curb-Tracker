@@ -223,14 +223,13 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
                                  "detected).") +
                          kDoubleRule),
       errors);
-  assignInt("fit_order",
-            declareInteger(node, "fit_order", 3,
-                           makeDescriptor("Polynomial order of the single-frame robust fit, of the "
-                                          "track prior fit and of the tracking path fit. "
-                                          "Default: 3.",
-                                          std::string("Integer, must be >= 0.") + kIntegerRule),
-                           errors),
-            detector.fit.order, errors);
+  detector.preprocess.wheel_diameter = declareDouble(
+      node, "wheel_diameter", 0.33,
+      makeDescriptor("Diameter of the wheels of the vehicle [m]. The height of the ground is "
+                     "estimated in every map; a height difference of more than 0.3 times the "
+                     "diameter is not ground. Default: 0.33.",
+                     std::string("Must be > 0 (NaN is rejected).") + kDoubleRule),
+      errors);
   detector.cluster.enable = declareExact<bool>(
       node, "ENABLE_DBSCAN", true,
       makeDescriptor("Run DBSCAN on the curb feature points and keep one cluster (see "
@@ -254,12 +253,12 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
   // Added after the port: clusters that contradict the tracked curb are
   // rejected. 0 keeps the former dominant-cluster selection.
   detector.cluster.history_distance_threshold = declareDouble(
-      node, "chamfer_distance_threshold", 0.15,
+      node, "chamfer_distance_threshold", 0.25,
       makeDescriptor("Chamfer distance between a DBSCAN cluster and the tracked curb from "
                      "which the cluster is rejected [m]: while there are tracks, the largest "
                      "cluster that is not rejected is taken instead of the dominant cluster, "
                      "and a frame in which every cluster is rejected is skipped. 0 switches "
-                     "the comparison off. Used only when ENABLE_DBSCAN is true. Default: 0.15.",
+                     "the comparison off. Used only when ENABLE_DBSCAN is true. Default: 0.25.",
                      std::string("Must be >= 0 when ENABLE_DBSCAN is true (NaN is rejected).") +
                          kDoubleRule),
       errors);
@@ -271,36 +270,11 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
       errors);
   detector.path.sample_interval = static_cast<float>(declareDouble(
       node, "waypoints_sample_interval", 0.2,
-      makeDescriptor("Spacing of the /tracking_path samples along x [m], stored as float. "
+      makeDescriptor("Distance between neighbouring /tracking_path samples along the path "
+                     "[m], stored as float. "
                      "Default: 0.2.",
                      std::string("Must be > 0.") + kDoubleRule),
       errors));
-  // Added after the port: the reference cell was a hard-coded constant (Q5).
-  // The defaults keep the former cell (30, 5).
-  assignInt("curb_reference_row",
-            declareInteger(node, "curb_reference_row", 30,
-                           makeDescriptor("Row index of the grid map cell whose height (in the "
-                                          "base frame) becomes the curb reference height when "
-                                          "the reference heights are determined (once, at the "
-                                          "first processed map) [cell]. Index (0, 0) is the "
-                                          "+x/+y corner of a map with the default start index. "
-                                          "Default: 30.",
-                                          std::string("Integer, must be >= 0; a row outside the "
-                                                      "map gives kReferenceUnavailable.") +
-                                              kIntegerRule),
-                           errors),
-            detector.preprocess.curb_reference_row, errors);
-  assignInt("curb_reference_col",
-            declareInteger(node, "curb_reference_col", 5,
-                           makeDescriptor("Column index of the grid map cell of the curb "
-                                          "reference height (see curb_reference_row) [cell]. "
-                                          "Default: 5.",
-                                          std::string("Integer, must be >= 0; a column outside "
-                                                      "the map gives kReferenceUnavailable.") +
-                                              kIntegerRule),
-                           errors),
-            detector.preprocess.curb_reference_col, errors);
-
   // Type and range errors first, then the value errors; all are reported at
   // once (B14, H15).
   const std::vector<std::string> invalid = validateNodeConfig(config);

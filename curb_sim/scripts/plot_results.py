@@ -41,7 +41,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 
-from curb_sim_tools.metrics import outcome, read_csv  # noqa: E402
+from curb_sim_tools.metrics import DETOUR_MARGIN, on_detour, outcome, read_csv  # noqa: E402
 from curb_sim_tools.scenario import find_scenario, TARGET_DISTANCE  # noqa: E402
 
 # Colors: the first slot of a colorblind-checked categorical palette for the
@@ -108,6 +108,12 @@ def gap_spans(scenario, s_min, s_max):
     return [(a, b, 'gap') for a, b in scenario.gaps if b > s_min and a < s_max]
 
 
+def detour_spans(scenario, s_min, s_max):
+    return [(start - DETOUR_MARGIN, end + DETOUR_MARGIN, 'round the parked car, not evaluated')
+            for start, end, _, _ in scenario.parked_cars()
+            if end + DETOUR_MARGIN > s_min and start - DETOUR_MARGIN < s_max]
+
+
 def draw_map(ax, scenario, series):
     """Top view: road, curb line, driven path, start and goal."""
     route, p = scenario.route, scenario.profile
@@ -136,7 +142,11 @@ def draw_map(ax, scenario, series):
         line = np.array([route.point(s, 0.0)
                          for s in route.knots(a, min(b, s_end), arc_step=0.5)])
         ax.plot(line[:, 0], line[:, 1], color=INK, linewidth=1.6, zorder=3)
-    window = series['in_window'] > 0.5
+    for start, end, near, far in scenario.parked_cars():
+        ax.add_patch(Polygon([route.point(s, d) for s, d in
+                              ((start, near), (end, near), (end, far), (start, far))],
+                             closed=True, facecolor=INK2, edgecolor='none', zorder=3.5))
+    window = (series['in_window'] > 0.5) & ~on_detour(scenario, series['s'])
     shown = series['s'] <= s_end if not route.closed else np.ones(len(window), bool)
     ax.plot(series['x'][shown], series['y'][shown], color=MUTED, linewidth=2.0, zorder=4)
     xw, yw = np.where(window, series['x'], np.nan), np.where(window, series['y'], np.nan)
@@ -164,7 +174,7 @@ def draw_map(ax, scenario, series):
     ax.legend(handles=[
         Line2D([], [], color=INK, linewidth=1.6, label='curb line (ground truth)'),
         Line2D([], [], color=BLUE, linewidth=2.0, label='driven path, evaluated'),
-        Line2D([], [], color=MUTED, linewidth=2.0, label='driven path, settling and run-out'),
+        Line2D([], [], color=MUTED, linewidth=2.0, label='driven path, not evaluated'),
         Line2D([], [], color=BLUE, marker='o', linestyle='none', markersize=7, label='start'),
         Line2D([], [], color=INK, marker='s', linestyle='none', markersize=7, label='goal'),
     ], loc='upper center', bbox_to_anchor=(0.5, -0.01), ncol=2, fontsize=8.5,
@@ -199,7 +209,8 @@ def plot_scenario(scenario, series, detection, summary, path):
     axes = [fig.add_subplot(grid[0, 1])]
     axes += [fig.add_subplot(grid[i, 1], sharex=axes[0]) for i in (1, 2, 3)]
 
-    s, window = series['s'], series['in_window'] > 0.5
+    s, inside = series['s'], series['in_window'] > 0.5
+    window = inside & ~on_detour(scenario, s)
     draw_map(ax_map, scenario, series)
     # Under the title: how the run went. A long outcome is wrapped, because a
     # line wider than the column would make the layout shrink the map.
@@ -220,7 +231,7 @@ def plot_scenario(scenario, series, detection, summary, path):
     axes[2].set_ylim(0.0, 1.25)
     seen = detection['points'] > 0
     in_window = (detection['s'] >= summary.get('window_start_s', -math.inf)) & (
-        detection['s'] <= scenario.goal_s)
+        detection['s'] <= scenario.goal_s) & ~on_detour(scenario, detection['s'])
     axes[3].plot(detection['s'][seen & ~in_window], 100.0 * detection['bias'][seen & ~in_window],
                  'o', color=MUTED, markersize=4.5, markeredgecolor=SURFACE, markeredgewidth=0.8)
     axes[3].plot(detection['s'][seen & in_window], 100.0 * detection['bias'][seen & in_window],
@@ -229,23 +240,26 @@ def plot_scenario(scenario, series, detection, summary, path):
     axes[3].set_ylabel('detected curb\noffset [cm]')
     axes[3].set_xlabel('distance along the curb [m]')
 
-    low = np.nanmin(100.0 * series['lateral_error'][window]) if window.any() else -1.0
-    high = np.nanmax(100.0 * series['lateral_error'][window]) if window.any() else 1.0
+    # The way round a parked car is shown in full.
+    low = np.nanmin(100.0 * series['lateral_error'][inside]) if inside.any() else -1.0
+    high = np.nanmax(100.0 * series['lateral_error'][inside]) if inside.any() else 1.0
     padded(axes[0], min(low, 0.0), max(high, 0.0), 8.0)
-    head = np.degrees(series['heading_error'][window]) if window.any() else np.zeros(1)
+    head = np.degrees(series['heading_error'][inside]) if inside.any() else np.zeros(1)
     padded(axes[1], min(head.min(), 0.0), max(head.max(), 0.0), 3.0)
     bias = 100.0 * detection['bias'][seen & in_window]
     if len(bias):
         padded(axes[3], min(bias.min(), 0.0), max(bias.max(), 0.0), 8.0)
 
     s_min, s_max = float(s.min()), float(s.max())
+    spans = [span for find in (arc_spans, gap_spans, detour_spans)
+             for span in find(scenario, s_min, s_max)]
     for ax in axes:
-        for a, b, _ in arc_spans(scenario, s_min, s_max) + gap_spans(scenario, s_min, s_max):
+        for a, b, _ in spans:
             ax.axvspan(a, b, color=ARC, zorder=0, linewidth=0)
         ax.set_xlim(s_min, s_max)
     for ax in axes[:-1]:
         plt.setp(ax.get_xticklabels(), visible=False)
-    for a, b, label in arc_spans(scenario, s_min, s_max) + gap_spans(scenario, s_min, s_max):
+    for a, b, label in spans:
         if b - a >= 0.035 * (s_max - s_min) or label != 'gap':
             axes[0].annotate(label, xy=(0.5 * (a + b), 1.0), xycoords=('data', 'axes fraction'),
                              xytext=(0, 3), textcoords='offset points', ha='center',

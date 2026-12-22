@@ -6,7 +6,6 @@
     crop_x_low: 2.0
     crop_x_up: 3.0
     crop_y: 4.0
-    fit_order: 2
     ENABLE_DBSCAN: true
     dbscan_radius: 0.25
     min_p_in_radius: 3

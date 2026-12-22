@@ -116,7 +116,6 @@ def _detection(context):
             [FindPackageShare('curb_detection_ros'), 'launch', 'curb_detection.launch.py'])),
         launch_arguments={
             'config': config,
-            'odom_topic': '/odom',
             'use_sim_time': 'true',
             'rviz': LaunchConfiguration('rviz'),
         }.items()))

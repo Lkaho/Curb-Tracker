@@ -1,0 +1,23 @@
+title: Two hundred metres of divider
+description: >
+  A road divider on open ground for 200 m, with bends of 25 m to 60 m radius
+  to both sides. There is no curb: the ground behind the divider is level with
+  the road.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 20]
+  - [arc, 60, 30]
+  - [line, 14]
+  - [arc, 30, -55]
+  - [line, 16]
+  - [arc, 25, 60]
+  - [line, 12]
+  - [arc, 40, -40]
+  - [line, 77]
+heights: [[0, 0.0]]
+dividers: [[0, 253.2]]
+spawn_s: 3.0
+goal_s: 203.0
+duration: 208.0
+scenery: {seed: 33}

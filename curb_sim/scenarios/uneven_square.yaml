@@ -1,0 +1,30 @@
+title: Uneven square
+description: >
+  A lap around a raised square with rounded corners of 4 m radius. The ground
+  around it is paved with concrete slabs that lie up to 2 cm too high or too
+  low, with manhole covers and drain grates beside the curb.
+route:
+  - [line, 22]
+  - [arc, 4, 90]
+  - [line, 14]
+  - [arc, 4, 90]
+  - [line, 36]
+  - [arc, 4, 90]
+  - [line, 14]
+  - [arc, 4, 90]
+  - [line, 14]
+closed: true
+profile: {road_top: 0.03, road_width: 7.0, sidewalk_width: 2.2, verge_width: 0.8}
+ground: {tile_size: 1.0, tile_relief: 0.02}
+objects:
+  - [manhole, 16.0, -1.0]
+  - [grate, 20.0, -0.25]
+  - [manhole, 40.0, -0.7]
+  - [grate, 55.0, -0.25]
+  - [manhole, 62.0, -1.1]
+  - [grate, 70.0, -0.25]
+  - [manhole, 90.0, -0.8]
+spawn_s: 3.0
+goal_s: 134.0
+duration: 140.0
+scenery: {seed: 37}

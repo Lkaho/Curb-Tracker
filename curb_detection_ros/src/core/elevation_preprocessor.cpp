@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -15,17 +17,57 @@ namespace {
 /// cropToBaseGrid() inverts it: cos of the tilt of the plane, so 1e-3 is 89.94 deg.
 constexpr double kMinPlaneDeterminant = 1e-3;
 
-}  // namespace
+/// Step that a vehicle can drive over, relative to the diameter of its wheels
+/// (Sec. III-B1 of the paper).
+constexpr double kMaxStepPerWheelDiameter = 0.3;
 
-void replaceNaN(Eigen::MatrixXf& elevation, float value) {
-  for (int i = 0; i < elevation.rows(); ++i) {
-    for (int j = 0; j < elevation.cols(); ++j) {
-      if (std::isnan(elevation(i, j))) {
-        elevation(i, j) = value;
-      }
+/// Half width of the height band of the ground in standard deviations (eq. 5).
+constexpr float kGroundBandDeviations = 3.f;
+
+/// Smallest half width of the height band of the ground [m]: 3 times the noise
+/// of the cells of a LiDAR elevation map (about 0.01 m).
+constexpr float kMinGroundBand = 0.03f;
+
+/// Median of the known heights in column @p col of the nearer half of the rows
+/// (row 0 is the far edge); NaN if there is none.
+float medianStart(const CropGrid& grid, int col) {
+  std::vector<float> heights;
+  for (int row = grid.rows() / 2; row < grid.rows(); ++row) {
+    const float height = grid.at(row, col).height;
+    if (!std::isnan(height)) {
+      heights.push_back(height);
     }
   }
+  if (heights.empty()) {
+    return std::numeric_limits<float>::quiet_NaN();
+  }
+  const auto middle = heights.begin() + static_cast<std::ptrdiff_t>(heights.size() / 2);
+  std::nth_element(heights.begin(), middle, heights.end());
+  return *middle;
 }
+
+/// Appends the heights of the ground cells of @p row from column @p begin in
+/// steps of @p direction. @p start stands for the ground before the first cell.
+void collectGround(const CropGrid& grid, int row, int begin, int direction, float start,
+                   float max_step, std::vector<float>& ground) {
+  double sum = 0.0;
+  int count = 0;
+  for (int col = begin; col >= 0 && col < grid.cols(); col += direction) {
+    const float height = grid.at(row, col).height;
+    if (std::isnan(height)) {
+      continue;
+    }
+    const double level = count > 0 ? sum / count : start;
+    if (std::abs(height - level) > max_step) {
+      return;
+    }
+    sum += height;
+    ++count;
+    ground.push_back(height);
+  }
+}
+
+}  // namespace
 
 Eigen::MatrixXf transformElevationToBase(const grid_map::GridMap& map,
                                          const Eigen::MatrixXf& elevation,
@@ -44,10 +86,53 @@ Eigen::MatrixXf transformElevationToBase(const grid_map::GridMap& map,
   return result;
 }
 
-void binarizeHeights(Eigen::MatrixXf& elevation, float threshold, float low_value) {
+std::optional<GroundEstimate> estimateGround(const CropGrid& grid, float max_step) {
+  if (grid.rows() == 0 || grid.cols() == 0) {
+    return std::nullopt;
+  }
+  const int vehicle_col = grid.cols() / 2;
+  float start = medianStart(grid, vehicle_col);
+  if (std::isnan(start)) {
+    return std::nullopt;
+  }
+  std::vector<float> ground;
+  for (int row = grid.rows() - 1; row >= 0; --row) {
+    const float height = grid.at(row, vehicle_col).height;
+    if (!std::isnan(height)) {
+      if (std::abs(height - start) > max_step) {
+        continue;
+      }
+      start = height;
+    }
+    collectGround(grid, row, vehicle_col, 1, start, max_step, ground);
+    collectGround(grid, row, vehicle_col - 1, -1, start, max_step, ground);
+  }
+  if (ground.empty()) {
+    return std::nullopt;
+  }
+
+  const Eigen::Map<const Eigen::ArrayXf> values(ground.data(),
+                                                static_cast<Eigen::Index>(ground.size()));
+  const Eigen::ArrayXd heights = values.cast<double>();
+  const double mean = heights.mean();
+  GroundEstimate estimate;
+  estimate.height = static_cast<float>(mean);
+  estimate.deviation = static_cast<float>(std::sqrt((heights - mean).square().mean()));
+  estimate.cells = static_cast<int>(ground.size());
+  return estimate;
+}
+
+void binarizeHeights(Eigen::MatrixXf& elevation, const GroundEstimate& ground, float max_step) {
+  const float band =
+      std::min(std::max(kGroundBandDeviations * ground.deviation, kMinGroundBand), max_step);
+  const float other = ground.height + max_step;
   for (int i = 0; i < elevation.rows(); ++i) {
     for (int j = 0; j < elevation.cols(); ++j) {
-      elevation(i, j) = elevation(i, j) >= threshold ? threshold : low_value;
+      if (std::isnan(elevation(i, j))) {
+        continue;
+      }
+      const bool is_other = std::abs(elevation(i, j) - ground.height) >= band;
+      elevation(i, j) = is_other ? other : ground.height;
     }
   }
 }
@@ -63,14 +148,21 @@ void medianFilter(Eigen::MatrixXf& elevation, int kernel_size) {
   for (int i = 0; i < source.rows(); ++i) {
     for (int j = 0; j < source.cols(); ++j) {
       values.clear();
+      std::size_t cells = 0;
       for (int ki = -radius; ki <= radius; ++ki) {
         for (int kj = -radius; kj <= radius; ++kj) {
           const int ni = i + ki;
           const int nj = j + kj;
           if (ni >= 0 && ni < source.rows() && nj >= 0 && nj < source.cols()) {
-            values.push_back(source(ni, nj));
+            ++cells;
+            if (!std::isnan(source(ni, nj))) {
+              values.push_back(source(ni, nj));
+            }
           }
         }
+      }
+      if (std::isnan(source(i, j)) && 2 * values.size() <= cells) {
+        continue;
       }
       std::sort(values.begin(), values.end());
       elevation(i, j) = values[values.size() / 2];
@@ -135,39 +227,29 @@ ElevationPreprocessor::ElevationPreprocessor(PreprocessConfig config) : config_(
 
 ElevationPreprocessor::Status ElevationPreprocessor::process(const grid_map::GridMap& map,
                                                              const Eigen::Matrix4f& T_base_map,
-                                                             const Eigen::Vector2d& robot_position,
-                                                             Output& output) {
-  const Eigen::MatrixXf& elevation = map[config_.elevation_layer];
-  output.elevation_local = transformElevationToBase(map, elevation, T_base_map);
+                                                             Output& output) const {
+  output.elevation_local = transformElevationToBase(map, map[config_.elevation_layer], T_base_map);
+  output.ground.reset();
 
-  if (!reference_) {
-    const int row = config_.curb_reference_row;
-    const int col = config_.curb_reference_col;
-    if (row < 0 || row >= output.elevation_local.rows() || col < 0 ||
-        col >= output.elevation_local.cols()) {
-      return Status::kReferenceUnavailable;
-    }
-    const float curb = output.elevation_local(row, col);
-    grid_map::Index robot_index;
-    if (!map.getIndex(grid_map::Position(robot_position.x(), robot_position.y()), robot_index)) {
-      return Status::kReferenceUnavailable;
-    }
-    reference_ = HeightReference{curb, output.elevation_local(robot_index(0), robot_index(1))};
+  CropGrid heights;
+  if (!cropToBaseGrid(map, output.elevation_local, T_base_map, config_.crop, heights)) {
+    return Status::kCropFailed;
+  }
+  const auto max_step = static_cast<float>(kMaxStepPerWheelDiameter * config_.wheel_diameter);
+  output.ground = estimateGround(heights, max_step);
+  if (!output.ground) {
+    return Status::kGroundUnavailable;
   }
 
+  // The median filter runs on the map, so that the cells at the edge of the
+  // crop window have all their neighbours.
   Eigen::MatrixXf work = output.elevation_local;
-  // float - double is evaluated in double and then rounded to float.
-  binarizeHeights(work, static_cast<float>(reference_->curb - config_.curb_threshold_offset),
-                  reference_->ground);
+  binarizeHeights(work, *output.ground, max_step);
   medianFilter(work, config_.median_kernel_size);
   if (!cropToBaseGrid(map, work, T_base_map, config_.crop, output.crop_grid)) {
     return Status::kCropFailed;
   }
   return Status::kOk;
-}
-
-const std::optional<HeightReference>& ElevationPreprocessor::heightReference() const {
-  return reference_;
 }
 
 const PreprocessConfig& ElevationPreprocessor::config() const { return config_; }

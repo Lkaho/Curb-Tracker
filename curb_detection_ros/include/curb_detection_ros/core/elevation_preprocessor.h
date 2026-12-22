@@ -10,9 +10,11 @@
 
 /**
  * @file
- * @brief Elevation map preprocessing: NaN cleaning, transformation of the
- *        heights into the base frame, binarization, median filtering and
- *        cropping into a base-frame grid.
+ * @brief Elevation map preprocessing: transformation of the heights into the
+ *        base frame, estimation of the ground height, binarization, median
+ *        filtering and cropping into a base-frame grid.
+ *
+ * An unknown height is NaN, as in the grid map messages.
  *
  * Preconditions of every function taking a grid_map::GridMap:
  * - the map uses the default start index (GridMap::convertToDefaultStartIndex());
@@ -22,19 +24,11 @@
 namespace curb_detection {
 
 /**
- * @brief Replaces every NaN (std::isnan) of @p elevation with @p value.
- *
- * @param elevation Heights, modified in place.
- * @param value     Replacement value.
- */
-void replaceNaN(Eigen::MatrixXf& elevation, float value = 0.f);
-
-/**
  * @brief Transforms the height of every map cell into the base frame.
  *
  * For cell (i, j) with map-frame centre (x, y) the result is the z component
  * of T_base_map * (x, y, elevation(i, j), 1), computed in float. Only the
- * height changes: the cells stay on the map grid.
+ * height changes: the cells stay on the map grid. An unknown height stays unknown.
  *
  * @param map        Map providing the cell positions.
  * @param elevation  Map-frame heights [m], same size as the map.
@@ -46,15 +40,60 @@ Eigen::MatrixXf transformElevationToBase(const grid_map::GridMap& map,
                                          const Eigen::Matrix4f& T_base_map);
 
 /**
- * @brief Binarizes heights: e >= threshold ? threshold : low_value.
- *
- * NaN maps to @p low_value because the comparison is false.
- *
- * @param elevation Heights, modified in place.
- * @param threshold Threshold, also the value of the high cells.
- * @param low_value Value of the low cells.
+ * @brief Height of the ground in one elevation map (base frame).
  */
-void binarizeHeights(Eigen::MatrixXf& elevation, float threshold, float low_value);
+struct GroundEstimate {
+  /// Mean height of the ground cells [m].
+  float height = 0.f;
+  /// Standard deviation of their heights [m].
+  float deviation = 0.f;
+  /// Number of ground cells.
+  int cells = 0;
+};
+
+/**
+ * @brief Estimates the height of the ground in front of the vehicle.
+ *
+ * Follows Sec. III-B1 of the paper: every row of the grid is searched from the
+ * column of the vehicle (cols / 2) to both sides, and the cells before the first
+ * one whose height differs from the ground by more than @p max_step are ground.
+ * The estimate is the mean and the standard deviation (eq. 4) over the ground
+ * cells of all rows.
+ *
+ * "The ground" of the comparison is the mean of the ground cells already found in
+ * this row and direction, so that a slope across the road does not end the
+ * search. The search of a row starts from the cell in the column of the vehicle.
+ * That start is compared with the start of the previous row (rows are taken from
+ * the vehicle outwards; the first one is compared with the median start of the
+ * nearer half of the rows), and a row whose start is more than @p max_step away
+ * is left out: the curb or an obstacle covers the column of the vehicle there. A
+ * row with an unknown start uses the start of the previous row. Unknown cells
+ * are skipped.
+ *
+ * @param grid     Crop grid with the heights in the base frame, NaN where unknown.
+ * @param max_step Largest height difference of the ground [m].
+ * @return The estimate; std::nullopt if the column of the vehicle has no known cell
+ *         in the nearer half of the rows (including an empty grid).
+ */
+std::optional<GroundEstimate> estimateGround(const CropGrid& grid, float max_step);
+
+/**
+ * @brief Binarizes heights: ground.height for the ground, ground.height + max_step
+ *        for everything that is higher or lower.
+ *
+ * A cell is ground if its height differs from ground.height by less than 3 standard
+ * deviations (eq. 5 of the paper); an unknown cell stays unknown, so that the border
+ * of the mapped area is no edge. The limit of 3 standard deviations
+ * is kept between 0.03 m, because the deviation of a flat road is below the noise of
+ * the map, and @p max_step, the height that is not ground by definition. The value of
+ * the other cells only has to differ from the ground (the paper takes
+ * 0.1 * ground.height, which does not if the ground is at height 0).
+ *
+ * @param elevation Base-frame heights, modified in place.
+ * @param ground    Estimate of the ground.
+ * @param max_step  Largest height difference of the ground [m].
+ */
+void binarizeHeights(Eigen::MatrixXf& elevation, const GroundEstimate& ground, float max_step);
 
 /**
  * @brief 2D median filter over the whole matrix.
@@ -62,7 +101,9 @@ void binarizeHeights(Eigen::MatrixXf& elevation, float threshold, float low_valu
  * The window has radius kernel_size / 2 and is clipped at the borders; the
  * values are read from an unfiltered copy. The result is the element
  * values[values.size() / 2] of the sorted window values, i.e. the upper median
- * when a clipped window has an even number of cells.
+ * when a clipped window has an even number of cells. Only known values (not NaN)
+ * count; an unknown cell gets a value if more than half of its window is known (a
+ * hole of the map) and stays unknown otherwise.
  *
  * @param elevation   Heights, modified in place.
  * @param kernel_size Window side length; values < 1 leave @p elevation unchanged.
@@ -100,52 +141,39 @@ bool cropToBaseGrid(const grid_map::GridMap& map, const Eigen::MatrixXf& elevati
                     const Eigen::Matrix4f& T_base_map, const CropConfig& crop, CropGrid& grid);
 
 /**
- * @brief Reference heights in the base frame [m].
- */
-struct HeightReference {
-  /// Height of the curb reference cell.
-  float curb = 0.f;
-  /// Height of the ground (the map cell under the robot).
-  float ground = 0.f;
-};
-
-/**
  * @brief Turns an elevation map into a binarized, filtered base-frame crop grid.
  *
  * process() transforms the heights into the base frame (transformElevationToBase()),
- * binarizes them with binarizeHeights() to {threshold, ground} where
- * threshold = float(curb - curb_threshold_offset) (subtraction in double),
- * median-filters them (medianFilter()) and crops them with cropToBaseGrid().
+ * crops them with cropToBaseGrid(), estimates the ground in the crop
+ * (estimateGround()), binarizes the heights (binarizeHeights()), median-filters
+ * them (medianFilter()) and crops the result.
  *
- * Reference heights (plan Q4, Q5, B5):
- * - curb = base-frame height of the map cell (curb_reference_row, curb_reference_col);
- * - ground = base-frame height of the map cell containing the robot position, which is
- *   used as a map-frame position (the odometry frame is assumed to be the map frame, Q4);
- * - they are determined at the first call where both cells exist and are never
- *   updated afterwards, even if a later step of that call fails (Q5);
- * - if the reference cell lies outside the map (e.g. a map smaller than 31x6 cells
- *   with the defaults, B5) or the robot is outside the map, no reference is set and
- *   process() returns Status::kReferenceUnavailable.
+ * The ground is estimated from every map anew, so the threshold follows the road.
+ * The only parameter of the estimate is the wheel diameter of the vehicle: the
+ * largest step of the ground is 0.3 times the diameter, the step that the vehicle
+ * can drive over.
  */
 class ElevationPreprocessor {
  public:
   /// Result of process().
   enum class Status {
-    kOk,                    ///< Output complete.
-    kReferenceUnavailable,  ///< No reference heights yet and they cannot be determined.
-    kCropFailed,            ///< cropToBaseGrid() failed.
+    kOk,                 ///< Output complete.
+    kCropFailed,         ///< cropToBaseGrid() failed.
+    kGroundUnavailable,  ///< estimateGround() found no known cell ahead of the vehicle.
   };
 
   /// Products of process().
   struct Output {
     /// Base-frame heights from transformElevationToBase(), before binarization.
     Eigen::MatrixXf elevation_local;
+    /// Ground of this map; empty unless process() returned Status::kOk.
+    std::optional<GroundEstimate> ground;
     /// Binarized, filtered crop grid; valid only if process() returned Status::kOk.
     CropGrid crop_grid;
   };
 
   /**
-   * @brief Creates a preprocessor without reference heights.
+   * @brief Creates a preprocessor.
    *
    * @param config Parameters.
    */
@@ -154,28 +182,22 @@ class ElevationPreprocessor {
   /**
    * @brief Processes one elevation map.
    *
-   * @pre The map has the layer config.elevation_layer and the layer contains no NaN
-   *      (see replaceNaN()).
+   * @pre The map has the layer config.elevation_layer.
    *
-   * @param map            Elevation map.
-   * @param T_base_map     Transform from the map frame to the base frame.
-   * @param robot_position Robot position, used as a map-frame position [m].
-   * @param output         Output; output.elevation_local is always filled, also when
-   *                       a failure status is returned.
+   * @param map        Elevation map; unknown heights are NaN.
+   * @param T_base_map Transform from the map frame to the base frame.
+   * @param output     Output; output.elevation_local is always filled, also when
+   *                   a failure status is returned.
    * @return Status::kOk on success, otherwise the failure reason.
    */
   Status process(const grid_map::GridMap& map, const Eigen::Matrix4f& T_base_map,
-                 const Eigen::Vector2d& robot_position, Output& output);
-
-  /// Reference heights, or std::nullopt while they are not determined.
-  const std::optional<HeightReference>& heightReference() const;
+                 Output& output) const;
 
   /// Parameters.
   const PreprocessConfig& config() const;
 
  private:
   PreprocessConfig config_;
-  std::optional<HeightReference> reference_;
 };
 
 }  // namespace curb_detection

@@ -1,0 +1,34 @@
+title: Six kinds of curb
+description: >
+  Curbs from 0.12 m to 0.35 m with square, splayed, rounded and battered
+  edges along one road. The detector gets no hint of their height or shape.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 32]
+  - [arc, 25, 40]
+  - [line, 10]
+  - [arc, 25, -40]
+  - [line, 62]
+heights:
+  - [22, 0.15]
+  - [23, 0.25]
+  - [34, 0.25]
+  - [35, 0.12]
+  - [46, 0.12]
+  - [47, 0.35]
+  - [58, 0.35]
+  - [59, 0.18]
+  - [68, 0.18]
+  - [69, 0.13]
+shapes:
+  - [0, square]
+  - [23, battered]
+  - [35, rounded]
+  - [47, square]
+  - [59, splayed]
+  - [69, rounded]
+spawn_s: 3.0
+goal_s: 82.0
+duration: 87.0
+scenery: {seed: 34}

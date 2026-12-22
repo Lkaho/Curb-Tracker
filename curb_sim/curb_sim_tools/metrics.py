@@ -14,9 +14,9 @@ Definitions (all in the world frame):
   heading error     vehicle yaw - direction of the curb line at the closest
                     point
   clearance         smallest distance of the vehicle outline to the raised
-                    roadside: to the curb line, or to the ends of an opening
-                    of the curb beside or inside it (negative: the outline is
-                    over the curb)
+                    roadside: to the curb line, to the ends of an opening of
+                    the curb beside or inside it, or to a parked car
+                    (negative: the outline is over the curb or in the car)
   detection error   signed distance of the points of /tracking_path from the
                     curb line: positive = the detected curb lies behind the
                     true one (away from the road)
@@ -27,6 +27,9 @@ Definitions (all in the world frame):
 The numbers of the summary are taken over the evaluation window: from
 SETTLE_DISTANCE after the start (the vehicle starts 0.15 m off its target
 distance and with no detection yet) until the goal of the scenario is reached.
+Around a parked car the vehicle has to leave the line, so the stretch from
+DETOUR_MARGIN before it to DETOUR_MARGIN behind it counts for the clearance
+only and not for the lateral, heading and detection errors.
 """
 
 import math
@@ -46,6 +49,9 @@ BASE_HEIGHT = 0.36
 SETTLE_DISTANCE = 10.0
 #: Detection period of config/curb_detection_sim.yaml [s].
 DETECTION_PERIOD = 0.5
+#: The detector sees a parked car this far ahead, and the vehicle has the same
+#: distance to get back to the line behind it [m].
+DETOUR_MARGIN = 6.0
 #: A lateral error beyond this counts as having lost the curb [m].
 LOST_ERROR = 0.5
 #: map_center, the frame of the curb markers of the detector, lies this far
@@ -67,17 +73,25 @@ def outline_points(n=5):
     """Points along the outline of the vehicle in base_link, (N, 2)."""
     x0, x1, y0, y1 = CHASSIS
     xs, ys = np.linspace(x0, x1, n), np.linspace(y0, y1, n)
-    return np.array([(x, y) for x in xs for y in (y0, y1)] + [(x, y) for y in ys for x in (x0, x1)])
+    return np.array([(x, y) for x in xs for y in (y0, y1)]
+                    + [(x, y) for y in ys for x in (x0, x1)])
 
 
 def curb_clearance(scenario, line, points):
     """
     Smallest distance of world points (N, 2) to the raised roadside on the left
-    of the curb line of the scenario; negative if a point is over it.
+    of the curb line of the scenario and to the parked cars; negative if a
+    point is over one of them.
     """
     best = math.inf
+    cars = scenario.parked_cars()
     for s, lateral, _ in line.project_many(points):
         wrapped = s % line.length if line.closed else s
+        for start, end, near, far in cars:
+            along = max(start - wrapped, wrapped - end)
+            across = max(far - lateral, lateral - near)
+            best = min(best, max(along, across) if along < 0.0 and across < 0.0
+                       else math.hypot(max(along, 0.0), max(across, 0.0)))
         gap = next(((a, b) for a, b in scenario.gaps if a <= wrapped <= b), None)
         if gap is None:
             distance = -lateral
@@ -88,6 +102,17 @@ def curb_clearance(scenario, line, points):
             distance = math.hypot(to_end, lateral) if lateral <= 0.0 else to_end
         best = min(best, distance)
     return best
+
+
+def on_detour(scenario, s):
+    """True where the vehicle has to leave the line for a parked car; s in m, scalar or array."""
+    s = np.asarray(s, dtype=float)
+    if scenario.route.closed:
+        s = s % scenario.route.length
+    result = np.zeros(s.shape, dtype=bool)
+    for start, end, _, _ in scenario.parked_cars():
+        result |= (s > start - DETOUR_MARGIN) & (s < end + DETOUR_MARGIN)
+    return result
 
 
 def outcome(summary):
@@ -166,7 +191,8 @@ def evaluate(run, scenario):
                'goal_s': float(scenario.goal_s), 'final_s': float(progress[-1])}
     if window.any():
         tw = gt[window, 0]
-        error, head = series['lateral_error'][window], heading[window]
+        on_line = window & ~on_detour(scenario, progress)
+        error, head = series['lateral_error'][on_line], heading[on_line]
         speed = gt[window, 4]
         in_det = (detection['t'] + t0 >= tw[0]) & (detection['t'] + t0 <= tw[-1])
         cycles = max(1, round((tw[-1] - tw[0]) / DETECTION_PERIOD))
@@ -176,7 +202,8 @@ def evaluate(run, scenario):
         summary.update({
             'window_start_s': float(progress[window][0]),
             'window_time': float(tw[-1] - tw[0]),
-            'window_distance': float(progress[window][-1] - progress[window][0]),
+            # Without the way round a parked car, whose error does not count either.
+            'window_distance': float(np.diff(progress)[on_line[1:] & on_line[:-1]].sum()),
             'speed_mean': float(speed.mean()),
             'speed_min': float(speed.min()),
             'speed_max': float(speed.max()),
@@ -204,7 +231,8 @@ def evaluate(run, scenario):
             'lookahead_mean': (float(np.nanmean(detection['lookahead'][in_det]))
                                if in_det.any() else float('nan')),
         })
-        in_sel = (selection['t'] + t0 >= tw[0]) & (selection['t'] + t0 <= tw[-1])
+        in_sel = ((selection['t'] + t0 >= tw[0]) & (selection['t'] + t0 <= tw[-1])
+                  & ~on_detour(scenario, selection['s']))
         selected = in_sel & (selection['points'] > 0)
         summary.update({
             'selection_frames': int(in_sel.sum()),
@@ -234,7 +262,7 @@ def _detection(run, scenario, line, gt, progress, t0):
         # Points beyond the ends of an open route have no true curb beside them.
         keep = np.ones(len(s), dtype=bool) if line.closed else (
             (s > 1e-6) & (s < line.length - 1e-6))
-        keep &= np.array([not scenario.in_gap(v) for v in s])
+        keep &= np.array([not scenario.in_gap(v) for v in s]) & ~on_detour(scenario, s)
         i = int(np.clip(np.searchsorted(gt[:, 0], t), 0, len(gt) - 1))
         ahead = s - (progress[i] % line.length if line.closed else progress[i])
         if line.closed:

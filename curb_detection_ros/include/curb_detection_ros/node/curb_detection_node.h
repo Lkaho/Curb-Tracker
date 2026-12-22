@@ -3,7 +3,6 @@
 #include <Eigen/Core>
 #include <grid_map_core/GridMap.hpp>
 #include <grid_map_msgs/msg/grid_map.hpp>
-#include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <std_msgs/msg/header.hpp>
@@ -22,13 +21,13 @@
 namespace curb_detection {
 
 /**
- * @brief ROS2 node: subscribes to the elevation map and the odometry, runs
- *        CurbDetector on a timer and publishes /tracking_path and the markers.
+ * @brief ROS2 node: subscribes to the elevation map, runs CurbDetector on a
+ *        timer and publishes /tracking_path and the markers.
  *
  * Interface (QoS in node/qos.h: KeepLast(<former queue size>), reliable,
  * volatile):
- * - subscribes /elevation_mapping/elevation_map_raw (grid_map_msgs/msg/GridMap)
- *   and /odom (nav_msgs/msg/Odometry), depth 1;
+ * - subscribes /elevation_mapping/elevation_map_raw (grid_map_msgs/msg/GridMap),
+ *   depth 1;
  * - publishes /tracking_path (sensor_msgs/msg/PointCloud2, depth 1) in
  *   map_frame_id and the markers of Visualizer;
  * - looks up the transform map_frame_id -> base_frame_id with tf2 at the stamp
@@ -38,8 +37,8 @@ namespace curb_detection {
  * publisher, subscription, timer or TF listener of this node is created.
  *
  * Threading (Q12, port plan H21): one single-threaded executor (rclcpp::spin()
- * in main()) serves the timer, the map and odometry subscriptions and the /tf
- * and /tf_static subscriptions of the TF listener, so the members need no
+ * in main()) serves the timer, the map subscription and the /tf and
+ * /tf_static subscriptions of the TF listener, so the members need no
  * locking. /tf is therefore only processed between detection cycles:
  * curb_detection_rate must stay below the detection throughput (one cycle
  * must be shorter than 1 / curb_detection_rate). Under sustained overload the
@@ -81,9 +80,6 @@ class CurbDetectionNode : public rclcpp::Node {
    *        cannot be converted or has no elevation layer is ignored).
    */
   void gridMapCallback(const grid_map_msgs::msg::GridMap::ConstSharedPtr& msg);
-
-  /// Stores the x and y of the odometry position.
-  void odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr& msg);
 
   /// Runs the detection on the last map and publishes the result.
   void timerCallback();
@@ -130,7 +126,6 @@ class CurbDetectionNode : public rclcpp::Node {
   tf2_ros::TransformListener tf_listener_{tf_buffer_, this, false};
 
   rclcpp::Subscription<grid_map_msgs::msg::GridMap>::SharedPtr grid_map_sub_;
-  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr tracking_path_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 
@@ -138,10 +133,7 @@ class CurbDetectionNode : public rclcpp::Node {
   grid_map::GridMap map_;
   /// Header of the last received map message (grid_map 2.x: msg->header, H23).
   std_msgs::msg::Header map_header_;
-  /// Last odometry position (x, y) [m].
-  Eigen::Vector2d robot_position_ = Eigen::Vector2d::Zero();
   bool has_map_ = false;
-  bool has_odom_ = false;
 };
 
 }  // namespace curb_detection

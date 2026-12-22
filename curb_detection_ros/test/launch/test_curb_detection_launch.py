@@ -52,7 +52,6 @@ def generate_test_description():
             'curb_detection.launch.py')),
         launch_arguments={
             'config': LaunchConfiguration('test_config'),
-            'odom_topic': '/test/odom',
             'elevation_map_topic': '/test/elevation_map',
             'tracking_path_topic': '/test/tracking_path',
         }.items())
@@ -61,8 +60,7 @@ def generate_test_description():
         arguments=['--frame-id', 'map', '--child-frame-id', 'base_link'])
     fixture = ExecuteProcess(
         cmd=[LaunchConfiguration('fixture_exe'), '--ros-args',
-             '-p', 'map_topic:=/test/elevation_map',
-             '-p', 'odom_topic:=/test/odom'],
+             '-p', 'map_topic:=/test/elevation_map'],
         output='screen')
     return LaunchDescription([
         DeclareLaunchArgument('fixture_exe', description='synthetic_inputs fixture executable'),

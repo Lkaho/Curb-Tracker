@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -15,7 +16,6 @@
 #include <builtin_interfaces/msg/time.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <grid_map_msgs/msg/grid_map.hpp>
-#include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <sensor_msgs/msg/point_field.hpp>
@@ -27,7 +27,7 @@
 #include "synthetic_map.h"
 
 // CurbDetectionNode in one process: construction, parameter errors and the
-// full pipeline from a synthetic grid map, odometry and a static TF to
+// full pipeline from a synthetic grid map and a static TF to
 // /tracking_path and the markers (port plan 10.2). The node class is always
 // written fully qualified: the test suite (fixture) is also named
 // CurbDetectionNode.
@@ -54,7 +54,6 @@ rclcpp::NodeOptions curbOptions(double rate, const std::string& node_name = std:
   options.parameter_overrides({{"crop_x_low", 2.0},
                                {"crop_x_up", 3.0},
                                {"crop_y", 4.0},
-                               {"fit_order", 2},
                                {"ENABLE_DBSCAN", true},
                                {"dbscan_radius", 0.25},
                                {"min_p_in_radius", 3},
@@ -76,9 +75,8 @@ void expectStamp(const builtin_interfaces::msg::Time& actual, const rclcpp::Time
  * @brief The curb node and a driver node in one SingleThreadedExecutor, which
  *        also serves /tf_static of the curb node (H21).
  *
- * The driver publishes the synthetic map and the odometry (0, 0), both with
- * the same stamp S, and optionally an identity static transform map ->
- * base_link; it records the first /tracking_path and the first
+ * The driver publishes the synthetic map with the stamp S and optionally an
+ * identity static transform map -> base_link; it records the first /tracking_path and the first
  * elevation_map_marker and fitted_fusion_curb markers.
  */
 class Rig {
@@ -87,8 +85,9 @@ class Rig {
    * @param rate       curb_detection_rate [Hz].
    * @param curb_name  Node name of the curb node; empty for the default.
    * @param publish_tf Whether to publish the static transform map -> base_link.
+   * @param unknown_rows Number of rows at the far edge of the map without a height (NaN).
    */
-  Rig(double rate, const std::string& curb_name, bool publish_tf)
+  Rig(double rate, const std::string& curb_name, bool publish_tf, int unknown_rows = 0)
       : curb_(std::make_shared<curb_detection::CurbDetectionNode>(curbOptions(rate, curb_name))),
         driver_(std::make_shared<rclcpp::Node>("curb_detection_test_driver")),
         stamp_(driver_->now()) {
@@ -127,13 +126,8 @@ class Rig {
     const rclcpp::QoS input_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable();
     map_pub_ = driver_->create_publisher<grid_map_msgs::msg::GridMap>(
         "/elevation_mapping/elevation_map_raw", input_qos);
-    odom_pub_ = driver_->create_publisher<nav_msgs::msg::Odometry>("/odom", input_qos);
 
-    map_msg_ = makeSyntheticMap(stamp_, "map");
-    odom_msg_.header.stamp = stamp_;
-    odom_msg_.header.frame_id = "map";
-    odom_msg_.child_frame_id = "base_link";
-    odom_msg_.pose.pose.orientation.w = 1.0;
+    map_msg_ = makeSyntheticMap(stamp_, "map", unknown_rows);
 
     executor_.add_node(curb_);
     executor_.add_node(driver_);
@@ -142,7 +136,7 @@ class Rig {
   Rig(const Rig&) = delete;
   Rig& operator=(const Rig&) = delete;
 
-  /// Stamp S of the map, the odometry and the static transform.
+  /// Stamp S of the map and the static transform.
   const rclcpp::Time& stamp() const { return stamp_; }
   const std::optional<PointCloud2>& firstPath() const { return first_path_; }
   const std::optional<Marker>& firstElevationMarker() const { return first_elevation_marker_; }
@@ -160,15 +154,14 @@ class Rig {
           return path_sub_->get_publisher_count() >= 1 &&
                  elevation_marker_sub_->get_publisher_count() >= 1 &&
                  fitted_marker_sub_->get_publisher_count() >= 1 &&
-                 map_pub_->get_subscription_count() >= 1 &&
-                 odom_pub_->get_subscription_count() >= 1;
+                 map_pub_->get_subscription_count() >= 1;
         },
         std::chrono::seconds(10), false);
   }
 
   /**
-   * @brief Republishes the same map and odometry (stamp S) every 100 ms and
-   *        spins until @p done returns true.
+   * @brief Republishes the same map (stamp S) every 100 ms and spins
+   *        until @p done returns true.
    *
    * Reliable, volatile topics do not deliver earlier messages to late
    * subscriptions, hence the republishing. A failed TF lookup does not change
@@ -193,7 +186,6 @@ class Rig {
       }
       if (publish_inputs && now >= next_publish) {
         map_pub_->publish(map_msg_);
-        odom_pub_->publish(odom_msg_);
         next_publish = now + std::chrono::milliseconds(100);
       }
       executor_.spin_some(std::chrono::milliseconds(10));
@@ -210,10 +202,8 @@ class Rig {
   rclcpp::Subscription<Marker>::SharedPtr elevation_marker_sub_;
   rclcpp::Subscription<Marker>::SharedPtr fitted_marker_sub_;
   rclcpp::Publisher<grid_map_msgs::msg::GridMap>::SharedPtr map_pub_;
-  rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
 
   grid_map_msgs::msg::GridMap map_msg_;
-  nav_msgs::msg::Odometry odom_msg_;
   std::optional<PointCloud2> first_path_;
   std::optional<Marker> first_elevation_marker_;
   std::optional<Marker> first_fitted_marker_;
@@ -268,8 +258,8 @@ TEST_F(CurbDetectionNode, PublishesTrackingPathFromSyntheticMap) {
     EXPECT_EQ(path.fields[i].count, 1u);
   }
 
-  // First frame of the core smoke test (identity transform, robot at the origin).
-  ASSERT_EQ(path.width, 19u);
+  // First frame of the core smoke test (identity transform).
+  ASSERT_EQ(path.width, 20u);
   std::vector<float> xs;
   sensor_msgs::PointCloud2ConstIterator<float> x(path, "x");
   sensor_msgs::PointCloud2ConstIterator<float> y(path, "y");
@@ -277,9 +267,9 @@ TEST_F(CurbDetectionNode, PublishesTrackingPathFromSyntheticMap) {
     xs.push_back(*x);
     EXPECT_NEAR(*y, kCurbY, 1e-3) << "sample " << xs.size() - 1;
   }
-  ASSERT_EQ(xs.size(), 19u);
+  ASSERT_EQ(xs.size(), 20u);
   EXPECT_NEAR(xs.front(), -1.85, 1e-4);
-  EXPECT_NEAR(xs.back(), 1.75, 1e-4);
+  EXPECT_NEAR(xs.back(), 1.95, 1e-4);
   for (std::size_t k = 1; k < xs.size(); ++k) {
     EXPECT_NEAR(xs[k] - xs[k - 1], 0.2, 1e-4) << "sample " << k;
   }
@@ -313,7 +303,21 @@ TEST_F(CurbDetectionNode, PublishesMarkersInMapAndBaseFrames) {
   EXPECT_EQ(fitted.type, Marker::SPHERE_LIST);
   EXPECT_EQ(fitted.id, 0);
   EXPECT_EQ(fitted.ns, "fitted_fusion_curb");
-  EXPECT_EQ(fitted.points.size(), 19u);
+  EXPECT_EQ(fitted.points.size(), 20u);
+}
+
+// Cells without a measurement are NaN in the map: they are not drawn (at height
+// 0 they would look like measured ground), and the detection runs without them.
+TEST_F(CurbDetectionNode, UnknownCellsAreNotDrawn) {
+  Rig rig(10.0, std::string(), true, 10);
+  ASSERT_TRUE(rig.waitForMatching());
+  ASSERT_TRUE(rig.driveUntil(
+      [&rig] { return rig.firstElevationMarker().has_value() && rig.firstPath().has_value(); },
+      std::chrono::seconds(20)));
+  EXPECT_EQ(rig.firstElevationMarker()->points.size(), 9000u);
+  for (const auto& point : rig.firstElevationMarker()->points) {
+    ASSERT_TRUE(std::isfinite(point.z));
+  }
 }
 
 // H44: a 10 us timer period cannot be met, so the overrun warning appears.

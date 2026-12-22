@@ -1,0 +1,14 @@
+title: Parked car
+description: >
+  A car parked with two wheels on the pavement covers the curb for 4 m and
+  reaches 0.5 m into the road; the vehicle goes round it and returns to the curb.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 95]
+objects:
+  - [car, 20.0, 0.375]
+spawn_s: 3.0
+goal_s: 40.0
+duration: 50.0
+scenery: {seed: 36}

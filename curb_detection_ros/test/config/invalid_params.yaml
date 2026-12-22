@@ -5,7 +5,7 @@
     # Value error: must be > 0.
     curb_detection_rate: 0.0
     # Type error: an integer parameter does not accept a non-integral value.
-    fit_order: 2.5
+    min_p_in_radius: 2.5
     # Type error: a bool parameter does not accept a string.
     ENABLE_DBSCAN: "maybe"
     # Valid: a double parameter accepts an integer (read as 3.0), so there is

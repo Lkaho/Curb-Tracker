@@ -37,12 +37,13 @@ struct PreprocessConfig {
   CropConfig crop;
   /// Name of the grid map layer holding the elevation [m].
   std::string elevation_layer = "elevation";
-  /// Row index [cell] of the map cell whose base-frame height is the curb reference.
-  int curb_reference_row = 30;
-  /// Column index [cell] of the map cell whose base-frame height is the curb reference.
-  int curb_reference_col = 5;
-  /// Binarization threshold = curb reference height - this offset [m].
-  double curb_threshold_offset = 0.1;
+  /**
+   * @brief Diameter of the wheels of the vehicle [m].
+   *
+   * A height difference of more than 0.3 times the diameter is not ground
+   * (ElevationPreprocessor). The default is the wheel of an AgileX Hunter 2.0.
+   */
+  double wheel_diameter = 0.33;
   /// Side length of the median filter window [cell]; radius = kernel_size / 2.
   int median_kernel_size = 3;
 };
@@ -84,12 +85,6 @@ struct TrackerConfig {
    * homogeneous z and w entries are fully trusted.
    */
   double measurement_noise_y = 0.04;
-  /**
-   * @brief Order of the polynomial fitted to the tracks for the y prior of new tracks.
-   *
-   * CurbDetector ignores this value and overwrites it with FitConfig::order.
-   */
-  int fit_order = 3;
 };
 
 /**
@@ -113,11 +108,13 @@ struct ClusterConfig {
    * off: every frame takes its dominant cluster, as the original
    * implementation did.
    *
-   * The default is 1.5 cells of a 0.1 m map: on the simulated runs of
-   * curb_sim the cluster on the tracked curb stayed below 0.10 m, and the far
-   * edge of a curb lies 0.2 m or more beside the near one.
+   * Of every cluster only the first point of each row is compared
+   * (nearestPointPerRow()), the points that the curve goes through. The
+   * default lies between what the two cases give in the runs of curb_sim: up
+   * to 0.22 m where the curb line jumps to the outline of a parked car, and
+   * the width of the curb, 0.3 m or more, for the far edge.
    */
-  double history_distance_threshold = 0.15;
+  double history_distance_threshold = 0.25;
   /**
    * @brief Frames in a row with every cluster rejected that are skipped.
    *
@@ -128,45 +125,22 @@ struct ClusterConfig {
 };
 
 /**
- * @brief Parameters of the polynomial fits.
- */
-struct FitConfig {
-  /**
-   * @brief Polynomial order n.
-   *
-   * Used by every "at least order + 1 points" check, by the single-frame
-   * robust fit, by the tracker prior (CurbDetector copies it into
-   * TrackerConfig::fit_order) and by the tracking path fit.
-   */
-  int order = 3;
-  /// Scale of the Cauchy loss of the single-frame robust fit.
-  double cauchy_loss_scale = 0.5;
-};
-
-/**
  * @brief Parameters of the tracking path.
  */
 struct PathConfig {
-  /// Spacing of the /tracking_path samples along x [m].
+  /// Distance between neighbouring /tracking_path samples along the path [m].
   float sample_interval = 0.2f;
 };
 
-/**
- * @brief Complete configuration of CurbDetector.
- *
- * CurbDetector ignores tracker.fit_order and overwrites it with fit.order, so
- * fit.order is the only polynomial order of the pipeline.
- */
+/// Complete configuration of CurbDetector.
 struct DetectorConfig {
-  /// Elevation preprocessing (crop window, reference cells, filter).
+  /// Elevation preprocessing (crop window, wheel diameter, filter).
   PreprocessConfig preprocess;
   /// Curb feature extraction.
   FeatureConfig feature;
   /// DBSCAN clustering of the feature points.
   ClusterConfig cluster;
-  /// Polynomial order and robust fit.
-  FitConfig fit;
-  /// Temporal fusion; tracker.fit_order is replaced by fit.order.
+  /// Temporal fusion.
   TrackerConfig tracker;
   /// Tracking path sampling.
   PathConfig path;
@@ -175,8 +149,8 @@ struct DetectorConfig {
    * @brief Checks the parameter values.
    *
    * The checks are written so that NaN values are rejected as well. An empty
-   * crop window (all extents 0) is valid. tracker.distance_threshold and
-   * tracker.fit_order are not checked.
+   * crop window (all extents 0) is valid. tracker.distance_threshold is not
+   * checked.
    *
    * @return One human-readable message per violation, naming the field, the ROS
    *         parameter (if there is one) and the offending value; empty if the

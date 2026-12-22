@@ -18,6 +18,14 @@ A scenario is a YAML file (scenarios/<name>.yaml of the package):
   duration: 75.0                 # simulated seconds to record
   profile: {road_width: 7.0}     # cross-section, see PROFILE
   scenery: {seed: 1}             # see world_builder.build_scenery
+  heights: [[20, 0.15], [40, 0.30]]     # height of the left curb above the road:
+                                 #   [s m, height m], linear in between and
+                                 #   constant before the first and after the last
+  shapes: [[0, square], [30, rounded]]  # cross-section of the left curb from s
+                                 #   on, see world_builder.CURB_SHAPES
+  dividers: [[50, 70]]           # road dividers on the curb line: [from, to] m
+  objects: [[bench, 25, 0.5]]    # things beside the curb, see objects.py
+  ground: {grass_relief: 0.05}   # uneven surfaces, see GROUND
 
 The world file of a scenario is generated from it by scripts/make_worlds.py and
 the evaluation takes the true curb line from it, so both always agree.
@@ -28,10 +36,10 @@ import math
 import os
 
 from curb_sim_tools.geometry import Route
+from curb_sim_tools.objects import CAR_LENGTH, CAR_WIDTH, KINDS
 
-#: Distance of the vehicle centre from the curb line at the start [m]. The curb
-#: reference cell of config/curb_detection_sim.yaml is 0.85 m to the left of the
-#: vehicle, so it is then 0.2 m behind the curb line, on the curb.
+#: Distance of the vehicle centre from the curb line at the start [m]: 0.15 m
+#: closer than the controller wants it, so that every run starts with an error.
 SPAWN_OFFSET = 0.65
 
 #: Distance from the curb line that mpc_controller keeps [m] (hard-coded there).
@@ -49,6 +57,20 @@ PROFILE = {
                              #   the curb is a kerbstone with a second edge behind it
 }
 
+#: Uneven ground; "ground" of a scenario overrides entries.
+GROUND = {
+    'tile_size': 0.0,        # the road is paved with square tiles of this size [m] ...
+    'tile_relief': 0.0,      # ... that lie up to this much above or below road_top [m]
+    'grass_relief': 0.0,     # grass instead of a pavement behind the left curb, up to
+                             #   this much above or below it [m]
+}
+
+#: Cross-sections of the curb: square; battered (the face leans back 1:4);
+#: splayed (the upper edge is cut at 45 deg); rounded (the upper edge is round).
+CURB_SHAPES = ('square', 'battered', 'splayed', 'rounded')
+#: Height of a road divider above the road [m].
+DIVIDER_HEIGHT = 0.81
+
 
 @dataclass
 class Scenario:
@@ -63,6 +85,11 @@ class Scenario:
     duration: float = 60.0
     profile: dict = field(default_factory=dict)
     scenery: dict = field(default_factory=dict)
+    heights: list = field(default_factory=list)
+    shapes: list = field(default_factory=list)
+    dividers: list = field(default_factory=list)
+    objects: list = field(default_factory=list)
+    ground: dict = field(default_factory=dict)
 
     def __post_init__(self):
         self.segments = [tuple(segment) for segment in self.segments]
@@ -86,6 +113,39 @@ class Scenario:
         for (_, b), (a, _) in zip(self.gaps, self.gaps[1:]):
             if a <= b:
                 raise ValueError(f'{self.name}: gaps must be sorted and must not overlap')
+        self._check_curb()
+
+    def _check_curb(self):
+        """Checks and completes heights, shapes, dividers, objects and ground."""
+        self.heights = [(float(s), float(h)) for s, h in self.heights]
+        self.shapes = [(float(s), str(shape)) for s, shape in self.shapes]
+        self.dividers = [(float(a), float(b)) for a, b in self.dividers]
+        self.objects = [(str(o[0]), float(o[1]), float(o[2]), float(o[3]) if len(o) > 3 else 0.0)
+                        for o in self.objects]
+        for name in ('heights', 'shapes'):
+            positions = [entry[0] for entry in getattr(self, name)]
+            if any(b <= a for a, b in zip(positions, positions[1:])):
+                raise ValueError(f'{self.name}: {name} must be sorted by arc length')
+        if any(h < self.profile['pavement_drop'] for _, h in self.heights):
+            raise ValueError(f'{self.name}: heights must not be below pavement_drop')
+        unknown = {shape for _, shape in self.shapes} - set(CURB_SHAPES)
+        if unknown:
+            raise ValueError(f'{self.name}: unknown curb shapes {sorted(unknown)}')
+        for (a, b), after in zip(self.dividers, self.dividers[1:] + [(math.inf, math.inf)]):
+            if not 0.0 <= a < b <= self.route.length or after[0] <= b:
+                raise ValueError(f'{self.name}: dividers must be sorted, must not overlap and '
+                                 'must be inside the route')
+            if any(gap[0] < b and a < gap[1] for gap in self.gaps):
+                raise ValueError(f'{self.name}: a divider must not cross a gap')
+        unknown = {entry[0] for entry in self.objects} - set(KINDS)
+        if unknown:
+            raise ValueError(f'{self.name}: unknown objects {sorted(unknown)}')
+        unknown = set(self.ground) - set(GROUND)
+        if unknown:
+            raise ValueError(f'{self.name}: unknown ground entries {sorted(unknown)}')
+        self.ground = {**GROUND, **self.ground}
+        if not 0.0 <= self.ground['tile_relief'] < self.profile['road_top']:
+            raise ValueError(f'{self.name}: tile_relief must be in [0, road_top)')
 
     @property
     def curb_top(self):
@@ -96,6 +156,39 @@ class Scenario:
     def pavement_top(self):
         """Height of the pavement and the verge above the ground plane [m]."""
         return self.curb_top - self.profile['pavement_drop']
+
+    def curb_height(self, s):
+        """Height of the left curb above the road at arc length s [m]."""
+        if not self.heights:
+            return self.profile['curb_height']
+        for (s0, h0), (s1, h1) in zip(self.heights, self.heights[1:]):
+            if s0 <= s <= s1:
+                return h0 + (h1 - h0) * (s - s0) / (s1 - s0)
+        return self.heights[0][1] if s < self.heights[0][0] else self.heights[-1][1]
+
+    def curb_shape(self, s):
+        """Cross-section of the left curb at arc length s, one of CURB_SHAPES."""
+        return next((shape for start, shape in reversed(self.shapes) if s >= start), 'square')
+
+    def pavement_height(self, s):
+        """Height of the left pavement and verge above the ground plane at arc length s [m]."""
+        return self.profile['road_top'] + self.curb_height(s) - self.profile['pavement_drop']
+
+    def in_divider(self, s):
+        """True if a road divider stands on the curb line at arc length s."""
+        s = s % self.route.length if self.closed else s
+        return any(a <= s <= b for a, b in self.dividers)
+
+    def parked_cars(self):
+        """
+        Cars parked along the curb as (from, to, near, far): arc lengths of
+        their ends and lateral offsets of their sides from the curb line [m]
+        (negative: on the road). A car with two wheels on the pavement leans
+        up to 0.08 m further over the road than that.
+        """
+        return [(s - 0.5 * CAR_LENGTH, s + 0.5 * CAR_LENGTH, behind + 0.5 * CAR_WIDTH,
+                 behind - 0.5 * CAR_WIDTH)
+                for kind, s, behind, _ in self.objects if kind == 'car']
 
     def spawn_pose(self):
         """World pose (x, y, yaw) of base_footprint at the start."""
@@ -138,7 +231,8 @@ def load_scenario(path):
                         segments=data['route'],
                         **{key: data[key] for key in
                            ('closed', 'gaps', 'spawn_s', 'goal_s', 'duration', 'profile',
-                            'scenery') if key in data})
+                            'scenery', 'heights', 'shapes', 'dividers', 'objects', 'ground')
+                           if key in data})
     except KeyError as error:
         raise ValueError(f'{path}: missing entry {error}') from None
 

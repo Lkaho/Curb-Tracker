@@ -1,0 +1,13 @@
+title: Fading curb
+description: >
+  A curb that sinks from 0.30 m to 0.11 m over 45 m, little more than the
+  step a wheel can climb.
+# The road goes on for 50 m behind the goal, so that its end stays out of the
+# pictures of the chase camera.
+route:
+  - [line, 120]
+heights: [[13, 0.30], [58, 0.11]]
+spawn_s: 3.0
+goal_s: 65.0
+duration: 70.0
+scenery: {seed: 35}

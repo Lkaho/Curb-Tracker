@@ -18,6 +18,11 @@ edge is a second step, parallel to the first, inside the crop window of the
 detector. In the gaps of the left curb the roadside is replaced by a driveway
 at road height.
 
+A scenario can give the left curb another height or cross-section from place to
+place (heights, shapes), stand road dividers on the curb line (dividers), pave
+the road with uneven tiles and replace the left pavement by rough grass
+(ground); shaped_roadside() and tiles() build these.
+
 The meshes are Wavefront OBJ files with texture coordinates in metres divided
 by the tile size of their material; they are used for the visuals and for the
 collisions (the LiDAR of the vehicle is a ray sensor, which sees collisions).
@@ -33,6 +38,9 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
+from curb_sim_tools.objects import build_objects
+from curb_sim_tools.scenario import DIVIDER_HEIGHT
+
 #: URI of the directory with the materials and meshes (models/curb_sim_assets of
 #: the package; package.xml exports the models directory to Gazebo).
 ASSETS = 'model://curb_sim_assets'
@@ -40,8 +48,10 @@ ASSETS = 'model://curb_sim_assets'
 #: Mesh name -> (material, has a collision).
 SURFACES = {
     'road': ('CurbSim/Asphalt', True),
+    'tiles': ('CurbSim/Concrete', True),
     'driveway': ('CurbSim/Concrete', True),
     'curb': ('CurbSim/Curb', True),
+    'divider': ('CurbSim/Divider', True),
     'sidewalk': ('CurbSim/Sidewalk', True),
     'verge': ('CurbSim/Grass', True),
     'marking_white': ('CurbSim/MarkingWhite', False),
@@ -69,6 +79,7 @@ WORLD_TILE = 4.0
 #: Height of the road markings above the road surface [m] (visual only).
 MARKING_LIFT = 0.006
 ARC_STEP = 0.25  # largest distance of mesh vertices along arcs [m]
+GRASS_CELL = 0.2  # distance of the vertices of rough grass [m]
 
 
 class Mesh:
@@ -99,6 +110,27 @@ class Mesh:
         self.faces.append(((base, n), (base + 1, n), (base + 2, n)))
         self.faces.append(((base, n), (base + 2, n), (base + 3, n)))
 
+    def patch(self, corners, uvs, toward):
+        """
+        quad() for four corners that need not lie in a plane: two triangles,
+        without those that have no area.
+        """
+        corners = [np.asarray(c, dtype=float) for c in corners]
+        for order in ((0, 1, 2), (0, 2, 3)):
+            a, b, c = (corners[i] for i in order)
+            normal = np.cross(b - a, c - a)
+            length = float(np.linalg.norm(normal))
+            if length < 1e-9:
+                continue
+            normal /= length
+            if float(np.dot(normal, toward)) < 0.0:
+                order, normal = order[::-1], -normal
+            base, n = len(self.vertices), len(self.normals)
+            self.vertices.extend(corners[i] for i in order)
+            self.uvs.extend(uvs[i] for i in order)
+            self.normals.append(normal)
+            self.faces.append(((base, n), (base + 1, n), (base + 2, n)))
+
     def write(self, path, comment=''):
         with open(path, 'w', encoding='ascii') as out:
             if comment:
@@ -111,6 +143,31 @@ class Mesh:
 
 
 UP = np.array([0.0, 0.0, 1.0])
+
+
+def curb_section(shape, height, width):
+    """
+    Cross-section of a curb: points (distance behind the curb line, height
+    above the road) from the foot of its face to the back of its top.
+    """
+    if shape == 'battered':
+        return [(0.0, 0.0), (0.25 * height, height), (width, height)]
+    if shape == 'splayed':
+        cut = min(0.075, 0.6 * height)
+        return [(0.0, 0.0), (0.0, height - cut), (cut, height), (width, height)]
+    if shape == 'rounded':
+        r = min(0.06, 0.6 * height)
+        arc = [math.radians(angle) for angle in (0.0, 22.5, 45.0, 67.5, 90.0)]
+        return [(0.0, 0.0)] + [(r - r * math.cos(a), height - r + r * math.sin(a))
+                               for a in arc] + [(width, height)]
+    return [(0.0, 0.0), (0.0, height), (width, height)]
+
+
+#: Cross-section of a road divider (the profile of a Jersey barrier).
+DIVIDER_SECTION = [(0.0, 0.0), (0.0, 0.08), (0.17, 0.33), (0.22, DIVIDER_HEIGHT),
+                   (0.38, DIVIDER_HEIGHT), (0.43, 0.33), (0.60, 0.08), (0.60, 0.0)]
+#: Tile size [m] of the texture of the divider along the road and around its section.
+DIVIDER_TILE = 2.0
 
 
 class RoadMesher:
@@ -128,6 +185,7 @@ class RoadMesher:
         self.walk = self.curb + p['sidewalk_width']
         self.band = self.walk + p['verge_width']
         self.road_width = p['road_width']
+        self._rng = _Random(scenario.scenery.get('seed', SCENERY['seed']))
         self._check_fold()
 
     def _check_fold(self):
@@ -206,6 +264,129 @@ class RoadMesher:
                       'route')
         self.wall('verge', s0, s1, base + side * self.band, 0.0, self.back_top, side)
 
+    @property
+    def shaped(self):
+        """True if the left roadside is not the same all along the road."""
+        sc = self.scenario
+        return bool(sc.heights or sc.shapes or sc.dividers or sc.ground['grass_relief'])
+
+    def sweep(self, name, s0, s1, section, tile=1.0):
+        """
+        Surface of a cross-section that is moved along the route from s0 to s1.
+        section(s) gives its points (lateral offset, height above the ground
+        plane), always the same number of them, from the road to the left; the
+        front side is on the left of the direction from point to point.
+        """
+        knots = self.route.knots(s0, s1, arc_step=ARC_STEP)
+        for a, b in zip(knots, knots[1:]):
+            start, end = section(a), section(b)
+            yaw = self.route.pose(0.5 * (a + b))[2]
+            left = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+            run = 0.0
+            for i in range(len(start) - 1):
+                step = np.subtract(start[i + 1], start[i]) + np.subtract(end[i + 1], end[i])
+                after = run + 0.5 * float(np.hypot(*step))
+                corners = [(*self.route.point(s, d), z) for s, (d, z) in
+                           ((a, start[i]), (b, end[i]), (b, end[i + 1]), (a, start[i + 1]))]
+                uvs = [(a / tile, run / tile), (b / tile, run / tile), (b / tile, after / tile),
+                       (a / tile, after / tile)]
+                self.meshes[name].patch(corners, uvs, step[0] * UP - step[1] * left)
+                run = after
+
+    def end_wall(self, name, s, points, direction, tile=1.0):
+        """Wall from the ground plane up to a cross-section, across the route at s."""
+        yaw = self.route.pose(s)[2]
+        toward = direction * np.array([math.cos(yaw), math.sin(yaw), 0.0])
+        for (d0, z0), (d1, z1) in zip(points, points[1:]):
+            corners = [(*self.route.point(s, d), z)
+                       for d, z in ((d0, 0.0), (d1, 0.0), (d1, z1), (d0, z0))]
+            self.meshes[name].patch(corners, [(d0 / tile, 0.0), (d1 / tile, 0.0),
+                                              (d1 / tile, z1 / tile), (d0 / tile, z0 / tile)],
+                                    toward)
+
+    def shaped_roadside(self, s0, s1):
+        """
+        Left curb or divider, pavement and verge from s0 to s1 with the heights
+        and shapes of the scenario, cut where one of them changes.
+        """
+        sc, drop = self.scenario, self.scenario.profile['pavement_drop']
+        cuts = {s for s, _ in sc.heights + sc.shapes} | {s for pair in sc.dividers for s in pair}
+        edges = [s0] + sorted(s for s in cuts if s0 < s < s1) + [s1]
+
+        def back(s):
+            return self.road_top + sc.curb_height(s) - drop
+
+        for a, b in zip(edges, edges[1:]):
+            middle = 0.5 * (a + b)
+            shape = sc.curb_shape(middle)
+
+            def curb(s, shape=shape):
+                points = [(d, self.road_top + z) for d, z in
+                          curb_section(shape, sc.curb_height(s), self.curb)]
+                return [(0.0, 0.0)] + points + ([(self.curb, back(s))] if drop else [])
+
+            self.sweep('curb', a, b, curb)
+            for s, direction in ((a, -1), (b, +1)):
+                self.end_wall('curb', s, curb(s), direction)
+                self.end_wall('sidewalk', s, [(self.curb, back(s)), (self.walk, back(s))],
+                              direction)
+                self.end_wall('verge', s, [(self.walk, back(s)), (self.band, back(s))], direction)
+            if sc.in_divider(middle):
+                section = [(d, self.road_top + z) for d, z in DIVIDER_SECTION]
+                self.sweep('divider', a, b, lambda s, points=section: points, DIVIDER_TILE)
+                for s, direction in ((a, -1), (b, +1)):
+                    self.end_wall('divider', s, section, direction, DIVIDER_TILE)
+            if sc.ground['grass_relief']:
+                self.grass(a, b, back)
+            else:
+                self.sweep('sidewalk', a, b, lambda s: [(self.curb, back(s)),
+                                                        (self.walk, back(s))])
+            self.sweep('verge', a, b, lambda s: [(self.walk, back(s)), (self.band, back(s)),
+                                                 (self.band, 0.0)], WORLD_TILE)
+
+    def grass(self, s0, s1, height):
+        """Rough grass behind the curb up to the verge, level with height(s) at its edges."""
+        relief = self.scenario.ground['grass_relief']
+        rows = max(1, round((s1 - s0) / GRASS_CELL))
+        columns = max(1, round((self.walk - self.curb) / GRASS_CELL))
+        s_values = np.linspace(s0, s1, rows + 1)
+        d_values = np.linspace(self.curb, self.walk, columns + 1)
+        points = []
+        for i, s in enumerate(s_values):
+            row = []
+            for j, d in enumerate(d_values):
+                bump = 0.0 if j == columns else self._rng.uniform(-relief, relief)
+                row.append(np.array((*self.route.point(s, d), height(s) + bump)))
+            points.append(row)
+        for i in range(rows):
+            for j in range(columns):
+                corners = [points[i][j], points[i + 1][j], points[i + 1][j + 1], points[i][j + 1]]
+                self.meshes['verge'].patch(corners, [(c[0] / WORLD_TILE, c[1] / WORLD_TILE)
+                                                     for c in corners], UP)
+
+    def tiles(self):
+        """Road of square tiles that lie at slightly different heights."""
+        ground, length = self.scenario.ground, self.route.length
+        rows = max(1, round(length / ground['tile_size']))
+        columns = max(1, round(self.road_width / ground['tile_size']))
+        s_edges = np.linspace(0.0, length, rows + 1)
+        d_edges = np.linspace(-self.road_width, 0.0, columns + 1)
+        relief = ground['tile_relief']
+        z = np.array([[self.road_top + self._rng.uniform(-relief, relief)
+                       for _ in range(columns)] for _ in range(rows)])
+        for i in range(rows):
+            for j in range(columns):
+                s0, s1, d0, d1 = s_edges[i], s_edges[i + 1], d_edges[j], d_edges[j + 1]
+                self.strip('tiles', s0, s1, d0, d1, z[i, j])
+                # A wall down to each neighbour that lies lower.
+                for di, direction, s in ((-1, -1, s0), (+1, +1, s1)):
+                    k = (i + di) % rows if self.route.closed else i + di
+                    if 0 <= k < rows and z[k, j] < z[i, j] - 1e-4:
+                        self.cap('tiles', s, d0, d1, z[k, j], z[i, j], direction)
+                for dj, side, d in ((-1, -1, d0), (+1, +1, d1)):
+                    if 0 <= j + dj < columns and z[i, j + dj] < z[i, j] - 1e-4:
+                        self.wall('tiles', s0, s1, d, z[i, j + dj], z[i, j], side)
+
     def left_intervals(self):
         """(s0, s1, wall at s0, wall at s1) of the pieces of the left roadside."""
         route, gaps = self.route, self.scenario.gaps
@@ -252,13 +433,21 @@ class RoadMesher:
 
     def build(self):
         route = self.route
-        self.strip('road', 0.0, route.length, -self.road_width, 0.0, self.road_top)
+        tiled = self.scenario.ground['tile_size'] > 0.0
+        if tiled:
+            self.tiles()
+        else:
+            self.strip('road', 0.0, route.length, -self.road_width, 0.0, self.road_top)
         for s0, s1, cap_start, cap_end in self.left_intervals():
-            self.roadside(s0, s1, +1, cap_start, cap_end)
+            if self.shaped:
+                self.shaped_roadside(s0, s1)
+            else:
+                self.roadside(s0, s1, +1, cap_start, cap_end)
         for s0, s1 in self.scenario.gaps:
             self.strip('driveway', s0, s1, 0.0, self.band, self.road_top)
         self.roadside(0.0, route.length, -1, not route.closed, not route.closed)
-        self.markings()
+        if not tiled:
+            self.markings()
         if route.closed and self.turning() > 0:
             self.island()
         return {name: mesh for name, mesh in self.meshes.items() if mesh.faces}
@@ -323,7 +512,6 @@ def build_scenery(scenario):
     rng = _Random(options['seed'])
     route, p = scenario.route, scenario.profile
     line = scenario.curb_line(step=0.25)
-    top = scenario.pavement_top
     curb, walk = p['curb_width'], p['curb_width'] + p['sidewalk_width']
     band = walk + p['verge_width']
     road = p['road_width']
@@ -341,6 +529,10 @@ def build_scenery(scenario):
     def near_gap(s, margin):
         return any(a - margin <= s <= b + margin for a, b in scenario.gaps)
 
+    def ground(s, side):
+        """Height of the pavement and the verge of a side at arc length s."""
+        return scenario.pavement_height(s) if side > 0 else scenario.pavement_top
+
     def add(kind, shape, size, x, y, z, yaw, colour, collide=True, facade=None):
         items.append({'name': f'{kind}_{len(items)}', 'shape': shape, 'size': size,
                       'pose': (x, y, z, yaw), 'colour': colour, 'collide': collide,
@@ -352,6 +544,7 @@ def build_scenery(scenario):
             while s < route.length - 2.0:
                 behind = walk + 0.5 * p['verge_width'] + rng.uniform(-0.3, 0.3)
                 x, y = place(s, side, behind)
+                top = ground(s, side)
                 if lateral_ok(x, y, side, behind - 0.3) and not (side > 0 and near_gap(s, 2.5)):
                     height, radius = rng.uniform(2.0, 2.7), rng.uniform(1.25, 1.75)
                     add('trunk', 'cylinder', (rng.uniform(0.12, 0.17), height),
@@ -372,6 +565,7 @@ def build_scenery(scenario):
         s, behind, height = rng.uniform(6.0, 12.0), walk - 0.25, 5.5
         while s < route.length - 2.0:
             x, y = place(s, +1, behind)
+            top = ground(s, +1)
             if lateral_ok(x, y, +1, behind - 0.2) and not near_gap(s, 1.0):
                 # Local +x of the arm points to the road, to the right of the route.
                 yaw = route.pose(s)[2] - 0.5 * math.pi
@@ -457,7 +651,7 @@ def world_sdf(scenario, mesh_names, scenery):
 
     mesh_names: names of the meshes written for it (keys of SURFACES and of
     FACADES).
-    scenery: primitives of build_scenery.
+    scenery: primitives of build_scenery and objects.build_objects.
     """
     sdf = ET.Element('sdf', version='1.6')
     sdf.append(ET.Comment(
@@ -526,7 +720,7 @@ def world_sdf(scenario, mesh_names, scenery):
                                                ('visual', not item['facade'])) if wanted]
             for kind in kinds:
                 element = _sub(link, kind, name=f"{item['name']}_{kind}")
-                _sub(element, 'pose', _numbers(x, y, z, 0, 0, yaw))
+                _sub(element, 'pose', _numbers(x, y, z, item.get('roll', 0), 0, yaw))
                 geometry = _sub(_sub(element, 'geometry'), item['shape'])
                 if item['shape'] == 'box':
                     _sub(geometry, 'size', _numbers(*item['size']))
@@ -556,7 +750,7 @@ def write_world(scenario, package_dir):
     Writes worlds/<name>.world and models/curb_sim_assets/meshes/<name>/*.obj
     of a scenario under package_dir. Returns the paths written.
     """
-    scenery = build_scenery(scenario)
+    scenery = build_scenery(scenario) + build_objects(scenario)
     meshes = {**RoadMesher(scenario).build(), **facade_meshes(scenery)}
     mesh_dir = os.path.join(package_dir, 'models', 'curb_sim_assets', 'meshes', scenario.name)
     os.makedirs(mesh_dir, exist_ok=True)

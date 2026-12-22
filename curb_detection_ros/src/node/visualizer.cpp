@@ -44,11 +44,15 @@ visualization_msgs::msg::Marker makeSphereList(const std::string& frame_id,
   return marker;
 }
 
-/// Appends one point per map cell, row by row: (cell centre x, cell centre y, value).
+/// Appends one point per known map cell (value not NaN), row by row: (cell centre x,
+/// cell centre y, value).
 void appendGridPoints(const Eigen::MatrixXf& values, const grid_map::GridMap& map,
                       visualization_msgs::msg::Marker& marker) {
   for (int i = 0; i < values.rows(); ++i) {
     for (int j = 0; j < values.cols(); ++j) {
+      if (std::isnan(values(i, j))) {
+        continue;
+      }
       grid_map::Position position;
       map.getPosition(grid_map::Index(i, j), position);
       geometry_msgs::msg::Point p;
@@ -120,6 +124,9 @@ void Visualizer::publishCropGrid(const CropGrid& grid, const std_msgs::msg::Head
   for (int i = 0; i < grid.rows(); ++i) {
     for (int j = 0; j < grid.cols(); ++j) {
       const CropCell& cell = grid.at(i, j);
+      if (std::isnan(cell.height)) {
+        continue;
+      }
       geometry_msgs::msg::Point p;
       p.x = cell.position(0);
       p.y = cell.position(1);

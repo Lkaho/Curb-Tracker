@@ -1,5 +1,6 @@
 #include "curb_sim/elevation_mapper.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <sstream>
@@ -43,12 +44,8 @@ std::vector<std::string> validate(const ElevationMapperConfig& config) {
   if (!(config.fusion_weight > 0.0 && config.fusion_weight <= 1.0)) {
     errors.push_back(describe("fusion_weight must be in (0, 1]", config.fusion_weight));
   }
-  if (config.hole_fill_passes < 0) {
-    errors.push_back(describe("hole_fill_passes must be >= 0", config.hole_fill_passes));
-  }
-  if (config.hole_fill_min_neighbours < 1 || config.hole_fill_min_neighbours > 8) {
-    errors.push_back(
-        describe("hole_fill_min_neighbours must be in [1, 8]", config.hole_fill_min_neighbours));
+  if (config.max_hole_size < 0) {
+    errors.push_back(describe("max_hole_size must be >= 0", config.max_hole_size));
   }
   return errors;
 }
@@ -102,41 +99,50 @@ std::size_t ElevationMapper::addScan(const std::vector<Eigen::Vector3f>& points)
 grid_map::GridMap ElevationMapper::exportMap() const {
   grid_map::GridMap result = map_;
   result.convertToDefaultStartIndex();
-  fillHoles(result[config_.layer], config_.hole_fill_passes, config_.hole_fill_min_neighbours);
+  fillHoles(result[config_.layer], config_.max_hole_size);
   return result;
 }
 
-void fillHoles(Eigen::MatrixXf& data, int passes, int min_neighbours) {
-  for (int pass = 0; pass < passes; ++pass) {
-    const Eigen::MatrixXf source = data;
-    bool changed = false;
-    for (Eigen::Index i = 0; i < source.rows(); ++i) {
-      for (Eigen::Index j = 0; j < source.cols(); ++j) {
-        if (!std::isnan(source(i, j))) {
-          continue;
-        }
-        int count = 0;
-        float sum = 0.0f;
-        for (Eigen::Index di = -1; di <= 1; ++di) {
-          for (Eigen::Index dj = -1; dj <= 1; ++dj) {
-            const Eigen::Index ni = i + di;
-            const Eigen::Index nj = j + dj;
-            if ((di == 0 && dj == 0) || ni < 0 || nj < 0 || ni >= source.rows() ||
-                nj >= source.cols() || std::isnan(source(ni, nj))) {
-              continue;
-            }
-            sum += source(ni, nj);
-            ++count;
-          }
-        }
-        if (count >= min_neighbours) {
-          data(i, j) = sum / static_cast<float>(count);
-          changed = true;
+namespace {
+
+/// Number of steps from (row, col) in the direction (dr, dc) to the first valid
+/// cell, limit + 1 if there is none within limit steps.
+int stepsToValid(const Eigen::MatrixXf& data, Eigen::Index row, Eigen::Index col, int dr, int dc,
+                 int limit) {
+  for (int step = 1; step <= limit; ++step) {
+    const Eigen::Index r = row + step * dr;
+    const Eigen::Index c = col + step * dc;
+    if (r < 0 || c < 0 || r >= data.rows() || c >= data.cols()) {
+      break;
+    }
+    if (!std::isnan(data(r, c))) {
+      return step;
+    }
+  }
+  return limit + 1;
+}
+
+}  // namespace
+
+void fillHoles(Eigen::MatrixXf& data, int max_gap) {
+  constexpr int kDirections[4][2] = {{1, 0}, {0, 1}, {1, 1}, {1, -1}};
+  const Eigen::MatrixXf measured = data;
+  for (Eigen::Index i = 0; i < data.rows(); ++i) {
+    for (Eigen::Index j = 0; j < data.cols(); ++j) {
+      if (!std::isnan(measured(i, j))) {
+        continue;
+      }
+      int shortest = max_gap + 1;
+      for (const auto& d : kDirections) {
+        const int ahead = stepsToValid(measured, i, j, d[0], d[1], max_gap);
+        const int behind = stepsToValid(measured, i, j, -d[0], -d[1], max_gap);
+        const int gap = ahead + behind - 1;
+        if (gap < shortest) {
+          shortest = gap;
+          data(i, j) = std::min(measured(i + ahead * d[0], j + ahead * d[1]),
+                                measured(i - behind * d[0], j - behind * d[1]));
         }
       }
-    }
-    if (!changed) {
-      return;
     }
   }
 }
