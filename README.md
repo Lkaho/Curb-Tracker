@@ -47,7 +47,7 @@ Build the workspace; rosdep installs everything else, including the QP solver [O
 ```bash
 source /opt/ros/humble/setup.bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-git clone -b ros2 https://github.com/Lkaho/Curb-Tracker.git curb-tracker
+git clone https://github.com/Lkaho/Curb-Tracker.git curb-tracker
 cd ~/ros2_ws
 rosdep install --from-paths src --ignore-src -r -y --rosdistro humble
 colcon build --packages-up-to curb_sim --cmake-args -DCMAKE_BUILD_TYPE=Release
