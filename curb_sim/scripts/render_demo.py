@@ -60,8 +60,8 @@ from curb_sim_tools.bag import latest, odometry_origin, pose_at, read_bag  # noq
 from curb_sim_tools.camera import box_corners, Camera  # noqa: E402
 from curb_sim_tools.geometry import (dash_pieces, from_frame, offset_polyline,  # noqa: E402
                                       to_frame)
-from curb_sim_tools.metrics import (BASE_HEIGHT, CHASSIS, evaluate,  # noqa: E402
-                                     MAP_CENTER_X, outcome, SETTLE_DISTANCE)
+from curb_sim_tools.metrics import (BASE_HEIGHT, CHASSIS, DETOUR_MARGIN, evaluate,  # noqa: E402
+                                     MAP_CENTER_X, on_detour, outcome, SETTLE_DISTANCE)
 from curb_sim_tools.scenario import find_scenario, TARGET_DISTANCE  # noqa: E402
 
 WIDTH, HEIGHT = 1920, 1080
@@ -90,6 +90,8 @@ CROP = (0.0, 5.0, -1.5, 1.5)
 #: the wheels, and the mast with the LiDAR. What they hide is not drawn on.
 VEHICLE_BOXES = ((-0.47, 0.55, -0.385, 0.385, -BASE_HEIGHT, 0.045),
                  (0.15, 0.28, -0.065, 0.065, 0.0, 0.49))
+#: How high the detected line is drawn on a road divider, whose foot is upright [m].
+DIVIDER_FOOT = 0.15
 TOP_SCALE = 64.0          # pixels per metre of the top view
 TOP_BEHIND = 1.3          # metres of the top view behind base_link
 INTRO, OUTRO = 5.0, 3.5   # seconds of video with the description and with the numbers
@@ -108,6 +110,13 @@ def hex_colour(rgb):
 # --------------------------------------------------------------------------
 # The run
 
+def edge_height(scenario, s):
+    """Height above the road of the edge at arc length s; of a road divider only its foot."""
+    if scenario.in_gap(s):
+        return 0.0
+    return DIVIDER_FOOT if scenario.in_divider(s) else scenario.curb_height(s)
+
+
 class Run:
     """A recording, its evaluation, and the state of everything at a time."""
 
@@ -123,7 +132,7 @@ class Run:
         finish = self.summary.get('finish_time')
         #: Time after the start at which the video ends.
         self.end = (finish + 1.0) if finish is not None else float(self.series['t'][-1])
-        window = self.series['in_window'] > 0.5
+        window = (self.series['in_window'] > 0.5) & ~on_detour(scenario, self.series['s'])
         self._count = np.cumsum(window)
         self._squares = {key: np.cumsum(np.where(window, self.series[key] ** 2, 0.0))
                          for key in ('lateral_error', 'heading_error')}
@@ -132,6 +141,7 @@ class Run:
         self.curb_s = np.arange(0.0, route.length, 0.1)
         self.curb_points = np.array([route.point(s, 0.0) for s in self.curb_s])
         self.curb_open = np.array([scenario.in_gap(s) for s in self.curb_s])
+        self.curb_line = scenario.curb_line()
 
     def value(self, key, rel):
         return float(np.interp(rel, self.series['t'], self.series[key]))
@@ -149,6 +159,12 @@ class Run:
         if message is None or len(message[3]) < 2:
             return None
         return to_frame(message[3], pose_at(self.odom, t))
+
+    def edge_heights(self, points, t):
+        """Height above the road up to which a line of base_link points is drawn on the curb."""
+        world = from_frame(points, pose_at(self.gt, t))
+        return np.array([edge_height(self.scenario, s)
+                         for s in self.curb_line.project_many(world)[:, 0]])
 
     def markers(self, name, t):
         """Latest curb markers (map_center frame of their stamp) in base_link now."""
@@ -216,10 +232,9 @@ def polyline_px(points):
 class SceneDrawer:
     """Draws things given in base_link onto the pictures of the chase camera."""
 
-    def __init__(self, camera, curb_height):
+    def __init__(self, camera):
         self.camera = camera
         self.z_road = -BASE_HEIGHT
-        self.z_curb = -BASE_HEIGHT + curb_height
         mask = np.zeros((camera.height, camera.width), np.uint8)
         for box in VEHICLE_BOXES:
             pixels, front = camera.project(box_corners(*box))
@@ -243,7 +258,7 @@ class SceneDrawer:
         self._fill(image, polygon, colour, alpha)
 
     def wall(self, image, points, z0, z1, colour, alpha=1.0):
-        """An upright band from height z0 to z1 along a polyline."""
+        """An upright band from height z0 to z1 (one, or one per point) along a polyline."""
         points = np.asarray(points, dtype=float)
         polygon = self._polygon(np.column_stack((points, np.full(len(points), z0))),
                                 np.column_stack((points, np.full(len(points), z1))))
@@ -279,8 +294,9 @@ class SceneDrawer:
         if state['predict'] is not None:
             self.band(image, state['predict'], self.z_road + 0.012, 0.04, BLUE)
         if state['path'] is not None:
-            self.wall(image, state['path'], self.z_road, self.z_curb, ORANGE, 0.55)
-            self.line(image, state['path'], self.z_curb, ORANGE, 3)
+            top = self.z_road + state['path_height']
+            self.wall(image, state['path'], self.z_road, top, ORANGE, 0.55)
+            self.line(image, state['path'], top, ORANGE, 3)
         image[self.vehicle] = picture[self.vehicle]
         return image
 
@@ -400,6 +416,10 @@ class RouteMap:
             pieces.append(current)
         for piece in pieces:
             cv2.polylines(base, [polyline_px(self.px(piece))], False, INK2, 2, cv2.LINE_AA)
+        for start, end, near, far in scenario.parked_cars():
+            corners = [(start, near), (end, near), (end, far), (start, far)]
+            cv2.fillPoly(base, [polyline_px(self.px([route.point(s, d) for s, d in corners]))],
+                         INK2, cv2.LINE_AA)
         goal = self.px([route.point(scenario.goal_s, -TARGET_DISTANCE)])[0]
         cv2.circle(base, (int(round(goal[0])), int(round(goal[1]))), 6, INK, 2, cv2.LINE_AA)
         self.base = base
@@ -447,15 +467,20 @@ class Plot:
         pixels = axes.transData.transform(np.column_stack((x, np.clip(y, *y_range))))
         self.x = np.asarray(x, dtype=float)
         self.pixels = np.column_stack((pixels[:, 0], height - pixels[:, 1]))
+        # Unknown values (NaN) interrupt the line.
+        known = np.concatenate(([0], np.isfinite(self.pixels).all(axis=1), [0])).astype(int)
+        change = np.diff(known)
+        self.pieces = list(zip(np.nonzero(change > 0)[0], np.nonzero(change < 0)[0]))
         plt.close(figure)
 
     def draw(self, x_now):
         image = self.base.copy()
         count = int(np.searchsorted(self.x, x_now, side='right'))
-        if count >= 2:
-            cv2.polylines(image, [polyline_px(self.pixels[:count])], False, self.colour, 2,
-                          cv2.LINE_AA)
-        if count >= 1:
+        for a, b in self.pieces:
+            if count - a >= 2:
+                cv2.polylines(image, [polyline_px(self.pixels[a:min(b, count)])], False,
+                              self.colour, 2, cv2.LINE_AA)
+        if count >= 1 and np.isfinite(self.pixels[count - 1]).all():
             u, v = (int(round(c)) for c in self.pixels[count - 1])
             cv2.circle(image, (u, v), 6, SURFACE, -1, cv2.LINE_AA)
             cv2.circle(image, (u, v), 4, self.colour, -1, cv2.LINE_AA)
@@ -495,6 +520,12 @@ def bend_spans(scenario, s0, s1):
     return spans
 
 
+def detours(scenario):
+    """(start, end) of the ways round parked cars, whose lateral error does not count."""
+    return [[start - DETOUR_MARGIN, end + DETOUR_MARGIN]
+            for start, end, _, _ in scenario.parked_cars()]
+
+
 # --------------------------------------------------------------------------
 # The picture
 
@@ -516,7 +547,7 @@ class Demo:
         if (camera.width, camera.height) != VIEW[2:]:
             raise SystemExit(f'the pictures are {camera.width} x {camera.height}; this '
                              f'layout is made for {VIEW[2]} x {VIEW[3]}')
-        self.scene = SceneDrawer(camera, scenario.profile['curb_height'])
+        self.scene = SceneDrawer(camera)
         self.top = TopView(TOP[2], TOP[3] - 40)
         self.route = RouteMap(ROUTE[2], ROUTE[3], run)
 
@@ -525,11 +556,13 @@ class Demo:
         s = series['s'][shown]
         x_range = (scenario.spawn_s, max(scenario.goal_s, float(s[-1])))
         spans = bend_spans(scenario, *x_range) + [
-            (a, b) for a, b in scenario.gaps if b > x_range[0] and a < x_range[1]]
+            (a, b) for a, b in scenario.gaps + detours(scenario)
+            if b > x_range[0] and a < x_range[1]]
         width = PLOTS[2] // 3
         error = 100.0 * series['lateral_error'][shown]
         detected = run.detection['t'] <= run.end
-        offset = 100.0 * run.detection['bias'][detected]
+        offset = np.where(run.detection['points'] > 0, 100.0 * run.detection['bias'],
+                          np.nan)[detected]
         self.plots = [
             (Plot(width, PLOTS[3], 'Lateral error [cm]', s, error, BLUE, x_range,
                   padded_range(error, 5.0), spans, reference=0.0), 's'),
@@ -588,6 +621,7 @@ class Demo:
             'odom_pose': pose_at(run.odom, t),
             'map': latest(run.data['map'], t),
             'path': path,
+            'path_height': None if path is None else run.edge_heights(path, t),
             'target': None if path is None else offset_polyline(path, -TARGET_DISTANCE),
             'predict': run.in_odom('predict', t),
             'features': run.markers('features', t),
@@ -661,9 +695,10 @@ class Demo:
                      f'RMS {100 * summary["detection_rms"]:.1f} cm',
                      f'max {100 * summary["detection_max_abs"]:.1f} cm'),
                     ('Mean speed', f'{summary["speed_mean"]:.2f} m/s', '')]
-            note = (f'Over {summary["window_distance"]:.0f} m of curb, after '
-                    f'{SETTLE_DISTANCE:.0f} m to settle; errors against the ground truth of '
-                    'the simulation')
+            left_out = ('without the way round the car' if detours(self.run.scenario)
+                        else f'after {SETTLE_DISTANCE:.0f} m to settle')
+            note = (f'Over {summary["window_distance"]:.0f} m of curb, {left_out}; errors against '
+                    'the ground truth')
         else:
             note = 'The vehicle did not get past the first metres that are not evaluated'
         width, height = 880, 150 + extra + 40 * len(rows)

@@ -64,7 +64,7 @@ The experiments of the paper, with a Hunter 2.0 on the NTU and SDU campuses: [vi
 
 ### Simulation
 
-A Hunter 2 with a 32-beam LiDAR follows the curb of fourteen roads at 1 m/s, all with the same parameters. The clips of the first six run at 2× speed; click one for the full video with the elevation map, the route and the error curves (recorded with an earlier version of the detector).
+A Hunter 2 with a 32-beam LiDAR follows the curb of fourteen roads at 1 m/s, all with the same parameters. The clips run at 2× speed; click one for the full video with the elevation map, the route and the error curves. The first six were recorded with an earlier version of the detector.
 
 <table>
   <tr>
@@ -97,32 +97,32 @@ The next eight roads vary the curb instead of the route. The system gets no hint
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/mixed_curbs.webp" width="100%" alt="Hunter 2 in Gazebo: six kinds of curb"></td>
-    <td width="50%"><img src="docs/media/road_divider.webp" width="100%" alt="Hunter 2 in Gazebo: curb and road divider"></td>
+    <td width="50%"><a href="docs/media/mixed_curbs.mp4"><img src="docs/media/mixed_curbs.webp" width="100%" alt="Hunter 2 in Gazebo: six kinds of curb"></a></td>
+    <td width="50%"><a href="docs/media/road_divider.mp4"><img src="docs/media/road_divider.webp" width="100%" alt="Hunter 2 in Gazebo: curb and road divider"></a></td>
   </tr>
   <tr>
     <td align="center"><b>Six kinds of curb</b>: 0.12 m to 0.35 m high, square, splayed, rounded and battered</td>
     <td align="center"><b>Curb and road divider</b>: from 0.15 m to 0.81 m within a metre, and back</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/long_divider.webp" width="100%" alt="Hunter 2 in Gazebo: road divider"></td>
-    <td width="50%"><img src="docs/media/roadside_objects.webp" width="100%" alt="Hunter 2 in Gazebo: roadside objects"></td>
+    <td width="50%"><a href="docs/media/long_divider.mp4"><img src="docs/media/long_divider.webp" width="100%" alt="Hunter 2 in Gazebo: road divider"></a></td>
+    <td width="50%"><a href="docs/media/roadside_objects.mp4"><img src="docs/media/roadside_objects.webp" width="100%" alt="Hunter 2 in Gazebo: roadside objects"></a></td>
   </tr>
   <tr>
     <td align="center"><b>Road divider</b>: 200 m with bends to both sides, the ground behind it level with the road</td>
     <td align="center"><b>Roadside objects</b>: trees, lamps, benches, bins and barriers right behind the curb</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/fading_curb.webp" width="100%" alt="Hunter 2 in Gazebo: fading curb"></td>
-    <td width="50%"><img src="docs/media/parked_car.webp" width="100%" alt="Hunter 2 in Gazebo: parked car"></td>
+    <td width="50%"><a href="docs/media/fading_curb.mp4"><img src="docs/media/fading_curb.webp" width="100%" alt="Hunter 2 in Gazebo: fading curb"></a></td>
+    <td width="50%"><a href="docs/media/parked_car.mp4"><img src="docs/media/parked_car.webp" width="100%" alt="Hunter 2 in Gazebo: parked car"></a></td>
   </tr>
   <tr>
     <td align="center"><b>Fading curb</b>: sinks from 0.30 m to 0.11 m over 45 m</td>
     <td align="center"><b>Parked car</b>: covers the curb for 4 m; the vehicle goes round it and returns</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/uneven_square.webp" width="100%" alt="Hunter 2 in Gazebo: uneven square"></td>
-    <td width="50%"><img src="docs/media/grass_bend.webp" width="100%" alt="Hunter 2 in Gazebo: bends along rough grass"></td>
+    <td width="50%"><a href="docs/media/uneven_square.mp4"><img src="docs/media/uneven_square.webp" width="100%" alt="Hunter 2 in Gazebo: uneven square"></a></td>
+    <td width="50%"><a href="docs/media/grass_bend.mp4"><img src="docs/media/grass_bend.webp" width="100%" alt="Hunter 2 in Gazebo: bends along rough grass"></a></td>
   </tr>
   <tr>
     <td align="center"><b>Uneven square</b>: slabs up to 2 cm too high or too low, corners of 4 m radius</td>
@@ -140,14 +140,14 @@ Errors against the simulator's ground truth, from 10 m after the start to the go
 | Right curve | 37 | 1.5 / 2.7 | 0.31 / 1.0 | 1.7 / 6.0 |
 | Winding road | 96 | 0.8 / 2.9 | 0.35 / 1.6 | 0.8 / 3.6 |
 | Oval circuit | 97 | 1.6 / 3.1 | 0.36 / 2.0 | 1.7 / 4.2 |
-| Six kinds of curb | 69 | 1.4 / 2.9 | 0.26 / 1.2 | 1.4 / 4.7 |
-| Curb and road divider | 77 | 1.6 / 2.6 | 0.16 / 0.8 | 1.6 / 4.3 |
-| Road divider | 190 | 0.4 / 2.1 | 0.15 / 0.7 | 0.7 / 3.7 |
-| Roadside objects | 49 | 1.7 / 2.8 | 0.16 / 1.0 | 1.6 / 3.1 |
-| Fading curb | 52 | 2.3 / 2.6 | 0.11 / 0.5 | 2.4 / 6.4 |
-| Parked car | 12 | 2.4 / 2.8 | 0.32 / 1.5 | 2.4 / 5.8 |
-| Uneven square | 121 | 2.3 / 3.8 | 0.70 / 3.9 | 2.2 / 4.9 |
-| Bends along rough grass | 67 | 0.8 / 2.4 | 0.24 / 1.1 | 0.8 / 4.6 |
+| Six kinds of curb | 69 | 1.3 / 2.9 | 0.26 / 1.2 | 1.4 / 4.7 |
+| Curb and road divider | 77 | 1.6 / 2.6 | 0.18 / 0.8 | 1.6 / 4.3 |
+| Road divider | 190 | 0.5 / 2.3 | 0.14 / 0.7 | 0.7 / 3.9 |
+| Roadside objects | 49 | 1.7 / 2.7 | 0.15 / 0.9 | 1.6 / 3.1 |
+| Fading curb | 52 | 2.3 / 2.6 | 0.14 / 1.0 | 2.4 / 5.4 |
+| Parked car | 12 | 2.5 / 2.9 | 0.20 / 0.9 | 2.4 / 3.7 |
+| Uneven square | 121 | 2.3 / 4.3 | 0.70 / 3.6 | 2.2 / 5.1 |
+| Bends along rough grass | 67 | 0.8 / 2.5 | 0.25 / 1.1 | 0.8 / 4.7 |
 
 ## Running the demos
 
