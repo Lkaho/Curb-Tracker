@@ -1,297 +1,73 @@
-/*
- * The band_matrix and spline classes in this file (namespace mpcc::detail) are
- * spline.h of tk::spline, https://github.com/ttk592/spline:
- *
- * simple cubic spline interpolation library without external
- * dependencies
- *
- * ---------------------------------------------------------------------
- * Copyright (C) 2011, 2014 Tino Kluge (ttk448 at gmail.com)
- *
- *  This program is free software; you can redistribute it and/or
- *  modify it under the terms of the GNU General Public License
- *  as published by the Free Software Foundation; either version 2
- *  of the License, or (at your option) any later version.
- *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
- * ---------------------------------------------------------------------
- *
- * Changes in this repository: derivatives are part of operator() (2023), split
- * into a header and a source file (2024), moved to namespace mpcc::detail
- * (2026). The class ArcSpline is not part of tk::spline.
- */
-
 #include "mpc_controller/core/arc_spline.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <utility>
+#include <cstddef>
 
 namespace mpcc {
 namespace detail {
 
-band_matrix::band_matrix(int dim, int n_u, int n_l) {
-  resize(dim, n_u, n_l);
-}
-void band_matrix::resize(int dim, int n_u, int n_l) {
-  assert(dim > 0);
-  assert(n_u >= 0);
-  assert(n_l >= 0);
-  m_upper.resize(n_u + 1);
-  m_lower.resize(n_l + 1);
-  for (size_t i = 0; i < m_upper.size(); i++) {
-    m_upper[i].resize(dim);
-  }
-  for (size_t i = 0; i < m_lower.size(); i++) {
-    m_lower[i].resize(dim);
-  }
-}
-int band_matrix::dim() const {
-  if (m_upper.size() > 0) {
-    return m_upper[0].size();
-  } else {
-    return 0;
-  }
-}
+void PlanarSpline::fit(const std::vector<double>& knots,
+                       const std::vector<Eigen::Vector2d>& points) {
+  assert(knots.size() == points.size() && knots.size() >= 3);
+  const std::size_t last = knots.size() - 1;
 
-// defines the new operator (), so that we can access the elements
-// by A(i,j), index going from i=0,...,dim()-1
-double& band_matrix::operator()(int i, int j) {
-  int k = j - i;  // what band is the entry
-  assert((i >= 0) && (i < dim()) && (j >= 0) && (j < dim()));
-  assert((-num_lower() <= k) && (k <= num_upper()));
-  // k=0 -> diogonal, k<0 lower left part, k>0 upper right part
-  if (k >= 0)
-    return m_upper[k][i];
-  else
-    return m_lower[-k][i];
-}
-double band_matrix::operator()(int i, int j) const {
-  int k = j - i;  // what band is the entry
-  assert((i >= 0) && (i < dim()) && (j >= 0) && (j < dim()));
-  assert((-num_lower() <= k) && (k <= num_upper()));
-  // k=0 -> diogonal, k<0 lower left part, k>0 upper right part
-  if (k >= 0)
-    return m_upper[k][i];
-  else
-    return m_lower[-k][i];
-}
-// second diag (used in LU decomposition), saved in m_lower
-double band_matrix::saved_diag(int i) const {
-  assert((i >= 0) && (i < dim()));
-  return m_lower[0][i];
-}
-double& band_matrix::saved_diag(int i) {
-  assert((i >= 0) && (i < dim()));
-  return m_lower[0][i];
-}
-
-// LR-Decomposition of a band matrix
-void band_matrix::lu_decompose() {
-  int i_max, j_max;
-  int j_min;
-  double x;
-
-  // preconditioning
-  // normalize column i so that a_ii=1
-  for (int i = 0; i < this->dim(); i++) {
-    assert(this->operator()(i, i) != 0.0);
-    this->saved_diag(i) = 1.0 / this->operator()(i, i);
-    j_min = std::max(0, i - this->num_lower());
-    j_max = std::min(this->dim() - 1, i + this->num_upper());
-    for (int j = j_min; j <= j_max; j++) {
-      this->operator()(i, j) *= this->saved_diag(i);
-    }
-    this->operator()(i, i) = 1.0;  // prevents rounding errors
+  std::vector<double> width(last);
+  std::vector<Eigen::Vector2d> slope(last);
+  for (std::size_t i = 0; i < last; ++i) {
+    width[i] = knots[i + 1] - knots[i];
+    assert(width[i] > 0.0);
+    slope[i] = (points[i + 1] - points[i]) / width[i];
   }
 
-  // Gauss LR-Decomposition
-  for (int k = 0; k < this->dim(); k++) {
-    i_max = std::min(this->dim() - 1, k + this->num_lower());  // num_lower not a mistake!
-    for (int i = k + 1; i <= i_max; i++) {
-      assert(this->operator()(k, k) != 0.0);
-      x = -this->operator()(i, k) / this->operator()(k, k);
-      this->operator()(i, k) = -x;  // assembly part of L
-      j_max = std::min(this->dim() - 1, k + this->num_upper());
-      for (int j = k + 1; j <= j_max; j++) {
-        // assembly part of R
-        this->operator()(i, j) = this->operator()(i, j) + x * this->operator()(k, j);
-      }
-    }
+  // The first derivative is continuous at the inner knots if the second
+  // derivatives m satisfy
+  //   w[i-1] m[i-1] + 2 (w[i-1] + w[i]) m[i] + w[i] m[i+1] = 6 (slope[i] - slope[i-1]),
+  // with m = 0 at both ends. Forward elimination leaves m[i] + ratio[i] m[i+1] = m[i]'.
+  std::vector<Eigen::Vector2d> second(last + 1, Eigen::Vector2d::Zero());
+  std::vector<double> ratio(last, 0.0);
+  for (std::size_t i = 1; i < last; ++i) {
+    const double pivot = 2.0 * (width[i - 1] + width[i]) - width[i - 1] * ratio[i - 1];
+    ratio[i] = width[i] / pivot;
+    second[i] = (6.0 * (slope[i] - slope[i - 1]) - width[i - 1] * second[i - 1]) / pivot;
   }
-}
-// solves Ly=b
-std::vector<double> band_matrix::l_solve(const std::vector<double>& b) const {
-  assert(this->dim() == (int)b.size());
-  std::vector<double> x(this->dim());
-  int j_start;
-  double sum;
-  for (int i = 0; i < this->dim(); i++) {
-    sum = 0;
-    j_start = std::max(0, i - this->num_lower());
-    for (int j = j_start; j < i; j++) sum += this->operator()(i, j) * x[j];
-    x[i] = (b[i] * this->saved_diag(i)) - sum;
+  for (std::size_t i = last - 1; i > 0; --i) {
+    second[i] -= ratio[i] * second[i + 1];
   }
-  return x;
-}
-// solves Rx=y
-std::vector<double> band_matrix::r_solve(const std::vector<double>& b) const {
-  assert(this->dim() == (int)b.size());
-  std::vector<double> x(this->dim());
-  int j_stop;
-  double sum;
-  for (int i = this->dim() - 1; i >= 0; i--) {
-    sum = 0;
-    j_stop = std::min(this->dim() - 1, i + this->num_upper());
-    for (int j = i + 1; j <= j_stop; j++) sum += this->operator()(i, j) * x[j];
-    x[i] = (b[i] - sum) / this->operator()(i, i);
+
+  knots_.resize(last + 1);
+  for (std::size_t i = 0; i < last; ++i) {
+    knots_[i] = {knots[i], points[i],
+                 slope[i] - width[i] / 6.0 * (2.0 * second[i] + second[i + 1]), second[i],
+                 (second[i + 1] - second[i]) / width[i]};
   }
-  return x;
+  const Eigen::Vector2d end_tangent =
+      slope[last - 1] + width[last - 1] / 6.0 * (second[last - 1] + 2.0 * second[last]);
+  knots_[last] = {knots[last], points[last], end_tangent, Eigen::Vector2d::Zero(),
+                  Eigen::Vector2d::Zero()};
 }
 
-std::vector<double> band_matrix::lu_solve(const std::vector<double>& b,
-                                          bool is_lu_decomposed) {
-  assert(this->dim() == (int)b.size());
-  std::vector<double> x, y;
-  if (is_lu_decomposed == false) {
-    this->lu_decompose();
+Eigen::Vector2d PlanarSpline::evaluate(const double t, const int order) const {
+  assert(!empty());
+  assert(order >= 0 && order <= 2);
+  auto knot = std::upper_bound(knots_.begin(), knots_.end(), t,
+                               [](double value, const Knot& k) { return value < k.t; });
+  if (knot != knots_.begin()) --knot;
+
+  const double d = t - knot->t;
+  switch (order) {
+    case 0:
+      return knot->position +
+             d * (knot->first + d / 2.0 * (knot->second + d / 3.0 * knot->third));
+    case 1:
+      return knot->first + d * (knot->second + d / 2.0 * knot->third);
+    default:
+      return knot->second + d * knot->third;
   }
-  y = this->l_solve(b);
-  x = this->r_solve(y);
-  return x;
 }
 
-// spline implementation
-// -----------------------
-
-void spline::set_boundary(spline::bd_type left, double left_value,
-                          spline::bd_type right, double right_value,
-                          bool force_linear_extrapolation) {
-  assert(m_x.size() == 0);  // set_points() must not have happened yet
-  m_left = left;
-  m_right = right;
-  m_left_value = left_value;
-  m_right_value = right_value;
-  m_force_linear_extrapolation = force_linear_extrapolation;
-}
-
-void spline::set_points(const std::vector<double>& x,
-                        const std::vector<double>& y, bool cubic_spline) {
-  assert(x.size() == y.size());
-  assert(x.size() > 2);
-  m_x = x;
-  m_y = y;
-  int n = x.size();
-  // TODO: maybe sort x and y, rather than returning an error
-  for (int i = 0; i < n - 1; i++) {
-    assert(m_x[i] < m_x[i + 1]);
-  }
-
-  if (cubic_spline == true) {  // cubic spline interpolation
-    // setting up the matrix and right hand side of the equation system
-    // for the parameters b[]
-    band_matrix A(n, 1, 1);
-    std::vector<double> rhs(n);
-    for (int i = 1; i < n - 1; i++) {
-      A(i, i - 1) = 1.0 / 3.0 * (x[i] - x[i - 1]);
-      A(i, i) = 2.0 / 3.0 * (x[i + 1] - x[i - 1]);
-      A(i, i + 1) = 1.0 / 3.0 * (x[i + 1] - x[i]);
-      rhs[i] = (y[i + 1] - y[i]) / (x[i + 1] - x[i]) - (y[i] - y[i - 1]) / (x[i] - x[i - 1]);
-    }
-    // boundary conditions
-    if (m_left == spline::second_deriv) {
-      // 2*b[0] = f''
-      A(0, 0) = 2.0;
-      A(0, 1) = 0.0;
-      rhs[0] = m_left_value;
-    } else if (m_left == spline::first_deriv) {
-      // c[0] = f', needs to be re-expressed in terms of b:
-      // (2b[0]+b[1])(x[1]-x[0]) = 3 ((y[1]-y[0])/(x[1]-x[0]) - f')
-      A(0, 0) = 2.0 * (x[1] - x[0]);
-      A(0, 1) = 1.0 * (x[1] - x[0]);
-      rhs[0] = 3.0 * ((y[1] - y[0]) / (x[1] - x[0]) - m_left_value);
-    } else {
-      assert(false);
-    }
-    if (m_right == spline::second_deriv) {
-      // 2*b[n-1] = f''
-      A(n - 1, n - 1) = 2.0;
-      A(n - 1, n - 2) = 0.0;
-      rhs[n - 1] = m_right_value;
-    } else if (m_right == spline::first_deriv) {
-      // c[n-1] = f', needs to be re-expressed in terms of b:
-      // (b[n-2]+2b[n-1])(x[n-1]-x[n-2])
-      // = 3 (f' - (y[n-1]-y[n-2])/(x[n-1]-x[n-2]))
-      A(n - 1, n - 1) = 2.0 * (x[n - 1] - x[n - 2]);
-      A(n - 1, n - 2) = 1.0 * (x[n - 1] - x[n - 2]);
-      rhs[n - 1] = 3.0 * (m_right_value - (y[n - 1] - y[n - 2]) / (x[n - 1] - x[n - 2]));
-    } else {
-      assert(false);
-    }
-
-    // solve the equation system to obtain the parameters b[]
-    m_b = A.lu_solve(rhs);
-
-    // calculate parameters a[] and c[] based on b[]
-    m_a.resize(n);
-    m_c.resize(n);
-    for (int i = 0; i < n - 1; i++) {
-      m_a[i] = 1.0 / 3.0 * (m_b[i + 1] - m_b[i]) / (x[i + 1] - x[i]);
-      m_c[i] = (y[i + 1] - y[i]) / (x[i + 1] - x[i]) - 1.0 / 3.0 * (2.0 * m_b[i] + m_b[i + 1]) * (x[i + 1] - x[i]);
-    }
-  } else {  // linear interpolation
-    m_a.resize(n);
-    m_b.resize(n);
-    m_c.resize(n);
-    for (int i = 0; i < n - 1; i++) {
-      m_a[i] = 0.0;
-      m_b[i] = 0.0;
-      m_c[i] = (m_y[i + 1] - m_y[i]) / (m_x[i + 1] - m_x[i]);
-    }
-  }
-
-  // for left extrapolation coefficients
-  m_b0 = (m_force_linear_extrapolation == false) ? m_b[0] : 0.0;
-  m_c0 = m_c[0];
-
-  // for the right extrapolation coefficients
-  // f_{n-1}(x) = b*(x-x_{n-1})^2 + c*(x-x_{n-1}) + y_{n-1}
-  double h = x[n - 1] - x[n - 2];
-  // m_b[n-1] is determined by the boundary condition
-  m_a[n - 1] = 0.0;
-  m_c[n - 1] = 3.0 * m_a[n - 2] * h * h + 2.0 * m_b[n - 2] * h + m_c[n - 2];  // = f'_{n-2}(x_{n-1})
-  if (m_force_linear_extrapolation == true)
-    m_b[n - 1] = 0.0;
-}
-
-double spline::operator()(double x, int dd) const {
-  // assert(x >= m_x.front() && x <= m_x.back());
-  assert(dd == 0 || dd == 1 || dd == 2);
-  // find the closest point m_x[idx] < x, idx=0 even if x<m_x[0]
-  std::vector<double>::const_iterator it;
-  it = std::lower_bound(m_x.begin(), m_x.end(), x);
-  int idx = std::max(int(it - m_x.begin()) - 1, 0);
-
-  double h = x - m_x[idx];
-  double interpol = 0.0;
-  // interpolation
-  if (dd == 0) {
-    interpol = ((m_a[idx] * h + m_b[idx]) * h + m_c[idx]) * h + m_y[idx];
-  }
-  if (dd == 1) {
-    interpol = (3 * m_a[idx] * h + 2 * m_b[idx]) * h + m_c[idx];
-  } else if (dd == 2) {
-    interpol = 6 * m_a[idx] * h + 2 * m_b[idx];
-  }
-  return interpol;
-}
+bool PlanarSpline::empty() const { return knots_.empty(); }
 
 }  // namespace detail
 
@@ -307,39 +83,36 @@ bool ArcSpline::setWayPoints(const std::vector<double>& x_waypoints,
     }
   }
 
-  // Interpolate x and y over the waypoint index t.
-  detail::spline xt, yt;
+  // Interpolate the waypoints over their index t.
   std::vector<double> t_list;
+  std::vector<Eigen::Vector2d> waypoints;
   for (size_t i = 0; i < x_waypoints.size(); ++i) {
     t_list.push_back(static_cast<double>(i));
+    waypoints.emplace_back(x_waypoints[i], y_waypoints[i]);
   }
-  xt.set_points(t_list, x_waypoints);
-  yt.set_points(t_list, y_waypoints);
+  detail::PlanarSpline over_index;
+  over_index.fit(t_list, waypoints);
 
-  // Approximate the arc length on a grid of t (trapezoidal rule). The
-  // arithmetic and its order are unchanged from the original implementation.
+  // Approximate the arc length on a grid of t (trapezoidal rule).
   double res = 1e-2;
-  std::vector<double> sL, xL, yL;
-  sL.push_back(0);
-  xL.push_back(xt(0));
-  yL.push_back(yt(0));
+  std::vector<double> sL = {0.0};
+  std::vector<Eigen::Vector2d> pL = {over_index.evaluate(0.0, 0)};
   double last_s = 0;
   for (double t = res; t < t_list.back(); t += res) {
-    double left_arc = res * std::sqrt(xt(t - res, 1) * xt(t - res, 1) + yt(t - res, 1) * yt(t - res, 1));
-    double right_arc = res * std::sqrt(xt(t, 1) * xt(t, 1) + yt(t, 1) * yt(t, 1));
-    sL.push_back(last_s + (left_arc + right_arc) / 2);
+    double left_arc = res * over_index.evaluate(t - res, 1).norm();
+    double right_arc = res * over_index.evaluate(t, 1).norm();
     last_s += (left_arc + right_arc) / 2;
-    xL.push_back(xt(t));
-    yL.push_back(yt(t));
+    sL.push_back(last_s);
+    pL.push_back(over_index.evaluate(t, 0));
   }
 
   // The arc-length table must be finite and strictly increasing, otherwise
-  // the splines over s are undefined (e.g. all waypoints coincide).
+  // the spline over s is undefined (e.g. all waypoints coincide).
   if (sL.size() < 3) {
     return false;
   }
   for (size_t i = 0; i < sL.size(); ++i) {
-    if (!std::isfinite(sL[i]) || !std::isfinite(xL[i]) || !std::isfinite(yL[i])) {
+    if (!std::isfinite(sL[i]) || !pL[i].allFinite()) {
       return false;
     }
     if (i > 0 && !(sL[i] > sL[i - 1])) {
@@ -347,26 +120,20 @@ bool ArcSpline::setWayPoints(const std::vector<double>& x_waypoints,
     }
   }
 
-  xs_.set_points(sL, xL);
-  ys_.set_points(sL, yL);
+  spline_.fit(sL, pL);
   arcL_ = sL.back();
-  sL_ = std::move(sL);
-  xL_ = std::move(xL);
-  yL_ = std::move(yL);
   return true;
 }
 
 Eigen::Vector2d ArcSpline::operator()(double s, int n /* =0 */) const {
-  assert(n >= 0 && n <= 2);
-  Eigen::Vector2d p(xs_(s, n), ys_(s, n));
-  return p;
+  return spline_.evaluate(s, n);
 }
 
 double ArcSpline::findS(const Eigen::Vector2d& p) const {
   // TODO a more efficient and accurate method
-  double min_dist = (operator()(sL_.front()) - p).norm();
-  double min_s = sL_.front();
-  for (double s = sL_.front(); s < sL_.back(); s += 0.01) {
+  double min_dist = (operator()(0.0) - p).norm();
+  double min_s = 0.0;
+  for (double s = 0.0; s < arcL_; s += 0.01) {
     double dist = (operator()(s) - p).norm();
     if (dist < min_dist) {
       min_s = s;
@@ -381,7 +148,7 @@ double ArcSpline::length() const {
 }
 
 bool ArcSpline::empty() const {
-  return sL_.empty();
+  return spline_.empty();
 }
 
 }  // namespace mpcc
