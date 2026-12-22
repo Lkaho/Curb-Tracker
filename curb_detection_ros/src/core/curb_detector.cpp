@@ -9,6 +9,7 @@
 
 #include "curb_detection_ros/core/dbscan.h"
 #include "curb_detection_ros/core/feature_extractor.h"
+#include "curb_detection_ros/core/history_matching.h"
 #include "curb_detection_ros/core/polynomial.h"
 #include "curb_detection_ros/core/tracking_path.h"
 
@@ -64,12 +65,47 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
   removeFarEdgePoints(features, config_.feature.far_edge_margin);
   r.feature_points = toMatrix(features);
 
-  // 3. Clustering (B11: skipped if disabled).
+  // Motion since the last frame with a successful fit (Q11). PartialPivLU is
+  // the algorithm Eigen uses for the inverse of a dynamic-size matrix, so the
+  // rounding matches the former Eigen::MatrixX4f inverse of the node (N1).
+  const Eigen::Matrix4f T_curr_prev = T_base_map * T_base_map_last_.partialPivLu().inverse();
+
+  // 3. Clustering (B11: skipped if disabled). Without tracks the dominant
+  // cluster is taken; with tracks the largest one that they do not contradict.
   std::vector<Eigen::Vector2f> clustered;
   if (config_.cluster.enable) {
     const auto min_neighbors = static_cast<std::size_t>(std::max(config_.cluster.min_points, 0));
     const DbscanResult db = runDbscan(features, config_.cluster.radius, min_neighbors);
-    const int id = selectDominantCluster(db);
+    const float max_distance = static_cast<float>(config_.cluster.history_distance_threshold);
+    const std::vector<Eigen::Vector2f> history =
+        max_distance > 0.f ? toPointVector(tracker_.predictPositions(T_curr_prev))
+                           : std::vector<Eigen::Vector2f>();
+    int id = -1;
+    if (history.empty()) {
+      id = selectDominantCluster(db);
+    } else {
+      const HistorySelection selection =
+          selectClusterNearHistory(features, db, history, max_distance, min_points);
+      if (selection.cluster) {
+        id = static_cast<int>(*selection.cluster);
+        r.history_distance = selection.distance;
+        history_misses_ = 0;
+      } else if (selection.rejected == 0) {
+        // No cluster that a curve could be fitted to: step 4 reports it.
+      } else if (history_misses_ < config_.cluster.max_history_misses) {
+        // Every cluster lies beside the tracked curb: keep the tracks and wait.
+        ++history_misses_;
+        r.clustered_points = Eigen::Matrix2Xf(2, 0);
+        r.status = DetectionStatus::kNoClusterNearHistory;
+        return r;
+      } else {
+        // The tracked curb has not been seen for too long: start again.
+        tracker_.reset();
+        history_misses_ = 0;
+        r.history_dropped = true;
+        id = selectDominantCluster(db);
+      }
+    }
     if (id >= 0) {
       clustered = gatherPoints(features, db.clusters[static_cast<std::size_t>(id)]);
     }
@@ -93,10 +129,7 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
                                          r.clustered_points->row(0).maxCoeff(),
                                          static_cast<float>(map.getResolution()));
 
-  // 5. Motion since the last frame with a successful fit (Q11). PartialPivLU is
-  // the algorithm Eigen uses for the inverse of a dynamic-size matrix, so the
-  // rounding matches the former Eigen::MatrixX4f inverse of the node (N1).
-  const Eigen::Matrix4f T_curr_prev = T_base_map * T_base_map_last_.partialPivLu().inverse();
+  // 5. This frame has a fit: its pose is the one the next motion starts from.
   T_base_map_last_ = T_base_map;
 
   // 6. Temporal fusion.

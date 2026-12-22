@@ -135,6 +135,24 @@ const std::optional<Eigen::Matrix2Xf>& CurbTracker::lastPredictedPositions() con
   return last_predicted_;
 }
 
+Eigen::Matrix2Xf CurbTracker::predictPositions(const Eigen::Matrix4f& T_curr_prev) const {
+  const Eigen::Matrix4d A = T_curr_prev.cast<double>();
+  std::vector<Eigen::Vector2f> moved;
+  moved.reserve(tracks_.size());
+  for (const CurbTrack& track : tracks_) {
+    if (track.age > config_.max_track_age) {
+      continue;
+    }
+    const Eigen::Vector4d state = A * track.filter.state();
+    moved.push_back(state.head<2>().cast<float>());
+  }
+  Eigen::Matrix2Xf positions(2, static_cast<Eigen::Index>(moved.size()));
+  for (std::size_t i = 0; i < moved.size(); ++i) {
+    positions.col(static_cast<Eigen::Index>(i)) = moved[i];
+  }
+  return positions;
+}
+
 void CurbTracker::reset() {
   tracks_.clear();
   last_predicted_.reset();

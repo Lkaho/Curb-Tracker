@@ -106,6 +106,20 @@ class CurbTracker {
    */
   const std::optional<Eigen::Matrix2Xf>& lastPredictedPositions() const;
 
+  /**
+   * @brief Positions the tracks would have after the ageing and the motion
+   *        compensation of an update() with @p T_curr_prev.
+   *
+   * These are the tracks a new frame would be associated with: the tracks of
+   * age > max_track_age are left out and the others are moved with
+   * @p T_curr_prev, as in the steps 2 and 3 of update(). The tracker is not
+   * changed.
+   *
+   * @param T_curr_prev Homogeneous transform from the previous base frame to the current one.
+   * @return 2xN positions in the current base frame (2x0 without such tracks).
+   */
+  Eigen::Matrix2Xf predictPositions(const Eigen::Matrix4f& T_curr_prev) const;
+
   /// Removes all tracks and clears lastPredictedPositions().
   void reset();
 

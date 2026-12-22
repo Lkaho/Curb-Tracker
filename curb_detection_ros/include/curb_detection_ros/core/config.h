@@ -102,6 +102,29 @@ struct ClusterConfig {
   float radius = 0.2f;
   /// Number of neighbours a core point needs, the point itself excluded.
   int min_points = 100;
+  /**
+   * @brief Chamfer distance [m] from which a cluster contradicts the curb tracked so far.
+   *
+   * While the tracker has tracks, a cluster whose chamferDistance() to the
+   * tracks (moved into the current frame) is this value or more is rejected,
+   * and the cluster of the frame is the largest of the others
+   * (selectClusterNearHistory()) instead of the dominant cluster. A frame in
+   * which every cluster is rejected is skipped. 0 switches the comparison
+   * off: every frame takes its dominant cluster, as the original
+   * implementation did.
+   *
+   * The default is 1.5 cells of a 0.1 m map: on the simulated runs of
+   * curb_sim the cluster on the tracked curb stayed below 0.10 m, and the far
+   * edge of a curb lies 0.2 m or more beside the near one.
+   */
+  double history_distance_threshold = 0.15;
+  /**
+   * @brief Frames in a row with every cluster rejected that are skipped.
+   *
+   * The next such frame gives the tracked curb up: the tracks are removed and
+   * the frame starts again from its dominant cluster.
+   */
+  int max_history_misses = 3;
 };
 
 /**

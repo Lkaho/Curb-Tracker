@@ -233,8 +233,8 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
             detector.fit.order, errors);
   detector.cluster.enable = declareExact<bool>(
       node, "ENABLE_DBSCAN", true,
-      makeDescriptor("Run DBSCAN on the curb feature points and keep the dominant cluster; false "
-                     "keeps all feature points. Default: true.",
+      makeDescriptor("Run DBSCAN on the curb feature points and keep one cluster (see "
+                     "chamfer_distance_threshold); false keeps all feature points. Default: true.",
                      "Bool; not validated."),
       errors);
   detector.cluster.radius = static_cast<float>(declareDouble(
@@ -251,6 +251,18 @@ NodeConfig loadNodeConfig(rclcpp::Node& node) {
                                               kIntegerRule),
                            errors),
             detector.cluster.min_points, errors);
+  // Added after the port: clusters that contradict the tracked curb are
+  // rejected. 0 keeps the former dominant-cluster selection.
+  detector.cluster.history_distance_threshold = declareDouble(
+      node, "chamfer_distance_threshold", 0.15,
+      makeDescriptor("Chamfer distance between a DBSCAN cluster and the tracked curb from "
+                     "which the cluster is rejected [m]: while there are tracks, the largest "
+                     "cluster that is not rejected is taken instead of the dominant cluster, "
+                     "and a frame in which every cluster is rejected is skipped. 0 switches "
+                     "the comparison off. Used only when ENABLE_DBSCAN is true. Default: 0.15.",
+                     std::string("Must be >= 0 when ENABLE_DBSCAN is true (NaN is rejected).") +
+                         kDoubleRule),
+      errors);
   detector.tracker.distance_threshold = declareDouble(
       node, "distance_threshold", 0.2,
       makeDescriptor("Association gate between a measurement and its nearest track (strictly "

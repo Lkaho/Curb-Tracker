@@ -31,6 +31,10 @@ enum class DetectionStatus {
   kNotEnoughFeaturePoints,
   /// Fewer than fit.order + 1 points after clustering, or the robust fit is unavailable.
   kNotEnoughClusterPoints,
+  /// The tracker has tracks and every cluster of this frame lies
+  /// cluster.history_distance_threshold or more beside them; the frame is
+  /// skipped and the tracks are kept.
+  kNoClusterNearHistory,
   /// The fit of the fused tracks is unavailable or yields no samples (B10).
   kTrackingPathUnavailable,
 };
@@ -51,9 +55,15 @@ struct DetectionResult {
   std::optional<CropGrid> crop_grid;
   /// Curb feature points after the far-edge removal; filled if the feature count check passed.
   std::optional<Eigen::Matrix2Xf> feature_points;
-  /// Points of the dominant DBSCAN cluster (all feature points if clustering is
+  /// Points of the selected DBSCAN cluster (all feature points if clustering is
   /// disabled; 2x0 if no cluster qualifies); filled whenever feature_points is filled.
   std::optional<Eigen::Matrix2Xf> clustered_points;
+  /// Chamfer distance between the selected cluster and the tracks [m]; filled
+  /// if the tracks took part in the selection and reach along the cluster.
+  std::optional<float> history_distance;
+  /// True if this frame gave the tracked curb up and removed the tracks
+  /// (see CurbDetector, stage 3).
+  bool history_dropped = false;
   /// Single-frame curb: robust fit sampled at the map resolution; filled if the
   /// cluster count check and the robust fit succeeded.
   std::optional<Eigen::Matrix2Xf> frame_curb_points;
@@ -75,17 +85,32 @@ struct DetectionResult {
  * 2. classifyCurbCells() and collectCurbPoints(); fewer than fit.order + 1
  *    points (counted before the far-edge removal, Q9) gives
  *    kNotEnoughFeaturePoints. removeFarEdgePoints() then gives feature_points.
- * 3. Clustering: if cluster.enable, runDbscan() + selectDominantCluster() +
- *    gatherPoints() (empty if no cluster qualifies); otherwise all feature
+ * 3. Clustering: if cluster.enable, runDbscan(), the selection of one cluster
+ *    and gatherPoints() (empty if no cluster qualifies); otherwise all feature
  *    points are kept (B11). Result: clustered_points.
+ *    Without tracks, or with cluster.history_distance_threshold = 0, the
+ *    cluster is the dominant one (selectDominantCluster()). With tracks it is
+ *    the largest cluster that they do not contradict:
+ *    selectClusterNearHistory() against
+ *    CurbTracker::predictPositions(T_curr_prev), the tracks in the current
+ *    base frame, rejects the clusters that lie
+ *    cluster.history_distance_threshold or more beside the tracks;
+ *    history_distance is the distance of the selected one. A frame in which
+ *    every cluster is rejected gives kNoClusterNearHistory and changes
+ *    nothing but a counter. After cluster.max_history_misses such frames in a
+ *    row, the next one gives the tracked curb up instead: the tracks are
+ *    removed (history_dropped) and the frame goes on with its dominant
+ *    cluster, like a first frame. A frame with a selected cluster resets the
+ *    counter.
  * 4. Fewer than fit.order + 1 clustered points, or an unavailable
  *    fitPolynomialRobust(), gives kNotEnoughClusterPoints. The robust fit uses
  *    weight_origin = robot_position (a map-frame position against base-frame
  *    points, kept as in the original, Q3) and is sampled with
  *    samplePolynomial() at the map resolution from the smallest to the largest
  *    clustered x: frame_curb_points.
- * 5. T_curr_prev = T_base_map * T_base_map_last^-1, then the current pose
- *    becomes the last pose.
+ * 5. The current pose becomes the last pose; T_curr_prev =
+ *    T_base_map * T_base_map_last^-1 was taken before (it is also the motion
+ *    of stage 3).
  * 6. CurbTracker::update() with frame_curb_points and T_curr_prev;
  *    predicted_track_points = CurbTracker::lastPredictedPositions().
  * 7. generateTrackingPath() of the track positions with fit.order and
@@ -95,7 +120,8 @@ struct DetectionResult {
  * Filled DetectionResult fields per status:
  * - kReferenceUnavailable, kCropFailed: elevation_local only.
  * - kNotEnoughFeaturePoints: elevation_local and crop_grid.
- * - kNotEnoughClusterPoints: additionally feature_points and clustered_points.
+ * - kNotEnoughClusterPoints, kNoClusterNearHistory: additionally
+ *   feature_points and clustered_points (2x0 for kNoClusterNearHistory).
  * - kTrackingPathUnavailable: additionally frame_curb_points and
  *   predicted_track_points (the latter unless the tracker update started
  *   without tracks).
@@ -106,7 +132,8 @@ struct DetectionResult {
  *   can be determined and never updated afterwards (Q5);
  * - the pose of the last call that reached stage 5 (identity initially), so
  *   T_curr_prev is relative to the last frame with a successful fit (Q11);
- * - the tracks of the CurbTracker.
+ * - the tracks of the CurbTracker;
+ * - the number of frames in a row without a cluster near the tracks.
  *
  * The core never logs; the caller reports the status.
  */
@@ -152,6 +179,8 @@ class CurbDetector {
   CurbTracker tracker_;
   /// Pose of the last call with a successful single-frame fit (Q11).
   Eigen::Matrix4f T_base_map_last_;
+  /// Frames in a row that ended with kNoClusterNearHistory.
+  int history_misses_ = 0;
 };
 
 }  // namespace curb_detection

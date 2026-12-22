@@ -53,6 +53,11 @@ void logStatus(const rclcpp::Logger& logger, DetectionStatus status) {
       RCLCPP_ERROR(logger, "Feature Points are not Enough for Curb Points Extraction!");
       RCLCPP_ERROR(logger, "Curb Post Process Failed!");
       break;
+    case DetectionStatus::kNoClusterNearHistory:
+      RCLCPP_WARN(logger,
+                  "Every cluster lies chamfer_distance_threshold or more beside the tracked "
+                  "curb: frame skipped.");
+      break;
     case DetectionStatus::kTrackingPathUnavailable:
       RCLCPP_ERROR(logger, "Curb Post Process Failed!");
       break;
@@ -156,6 +161,13 @@ void CurbDetectionNode::timerCallback() {
   if (!had_reference && reference) {
     RCLCPP_INFO(get_logger(), "Reference heights determined: curb = %f, ground = %f",
                 reference->curb, reference->ground);
+  }
+
+  if (result.history_dropped) {
+    RCLCPP_WARN(get_logger(),
+                "Every cluster lay beside the tracked curb in %d frames in a row: tracks "
+                "removed, starting again from this frame.",
+                config_.detector.cluster.max_history_misses + 1);
   }
 
   // 4. publish the intermediate results in stage order, then report the status

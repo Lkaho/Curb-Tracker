@@ -96,6 +96,33 @@ TEST(DetectorConfigValidate, NonPositiveClusterMinPoints) {
   expectSingleViolation(config, "cluster.min_points (min_p_in_radius)");
 }
 
+TEST(DetectorConfigValidate, NegativeHistoryDistanceThreshold) {
+  DetectorConfig config;
+  config.cluster.history_distance_threshold = -0.1;
+  const std::vector<std::string> messages = config.validate();
+  ASSERT_EQ(messages.size(), std::size_t{1});
+  EXPECT_EQ(messages[0],
+            "cluster.history_distance_threshold (chamfer_distance_threshold) must be >= 0 when "
+            "cluster.enable (ENABLE_DBSCAN) is true, got -0.1");
+  config.cluster.history_distance_threshold = kNaN;
+  expectSingleViolation(config, "cluster.history_distance_threshold (chamfer_distance_threshold)");
+  // 0 switches the comparison off.
+  config.cluster.history_distance_threshold = 0.0;
+  EXPECT_TRUE(config.validate().empty());
+}
+
+TEST(DetectorConfigValidate, NegativeMaxHistoryMisses) {
+  DetectorConfig config;
+  config.cluster.max_history_misses = -1;
+  const std::vector<std::string> messages = config.validate();
+  ASSERT_EQ(messages.size(), std::size_t{1});
+  EXPECT_EQ(messages[0],
+            "cluster.max_history_misses must be >= 0 when cluster.enable (ENABLE_DBSCAN) is "
+            "true, got -1");
+  config.cluster.max_history_misses = 0;
+  EXPECT_TRUE(config.validate().empty());
+}
+
 TEST(DetectorConfigValidate, NonPositiveMedianKernelSize) {
   DetectorConfig config;
   config.preprocess.median_kernel_size = 0;
@@ -123,6 +150,8 @@ TEST(DetectorConfigValidate, DisabledClusteringIgnoresClusterParameters) {
   config.cluster.enable = false;
   config.cluster.radius = 0.f;
   config.cluster.min_points = 0;
+  config.cluster.history_distance_threshold = -1.0;
+  config.cluster.max_history_misses = -1;
   EXPECT_TRUE(config.validate().empty());
 }
 

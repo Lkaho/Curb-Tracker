@@ -40,6 +40,7 @@ add_library(curb_detection_core SHARED
   src/core/dbscan.cpp
   src/core/elevation_preprocessor.cpp
   src/core/feature_extractor.cpp
+  src/core/history_matching.cpp
   src/core/kalman_filter.cpp
   src/core/polynomial.cpp
   src/core/tracking_path.cpp
@@ -153,6 +154,7 @@ if(BUILD_TESTING)
   ament_add_gtest(curb_detection_core_test
     test/core/main.cpp
     test/core/test_dbscan.cpp
+    test/core/test_history_matching.cpp
     test/core/test_polynomial.cpp
     test/core/test_elevation_preprocessor.cpp
     test/core/test_feature_extractor.cpp

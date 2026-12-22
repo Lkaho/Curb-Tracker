@@ -28,8 +28,8 @@ using curb_detection::test::countLogs;
 const char kEmptyCropWarning[] = "The crop area is empty";
 const char kErrorPrefix[] = "Invalid curb_detection parameters:";
 
-/// The 12 parameters in the order of the port plan (4.2), then the two reference-cell
-/// parameters added after the port, with their types.
+/// The 12 parameters in the order of the port plan (4.2), then the parameters added
+/// after the port (the reference cell and the chamfer distance), with their types.
 const std::vector<std::pair<std::string, rclcpp::ParameterType>> kParameters = {
     {"map_frame_id", rclcpp::ParameterType::PARAMETER_STRING},
     {"base_frame_id", rclcpp::ParameterType::PARAMETER_STRING},
@@ -45,6 +45,7 @@ const std::vector<std::pair<std::string, rclcpp::ParameterType>> kParameters = {
     {"waypoints_sample_interval", rclcpp::ParameterType::PARAMETER_DOUBLE},
     {"curb_reference_row", rclcpp::ParameterType::PARAMETER_INTEGER},
     {"curb_reference_col", rclcpp::ParameterType::PARAMETER_INTEGER},
+    {"chamfer_distance_threshold", rclcpp::ParameterType::PARAMETER_DOUBLE},
 };
 
 std::shared_ptr<rclcpp::Node> makeNode(const std::string& name,
@@ -94,6 +95,8 @@ TEST(Parameters, DefaultsMatchBaseline) {
   // The former hard-coded reference cell (30, 5).
   EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
   EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
+  // Not in the baseline: the comparison of the clusters with the tracked curb.
+  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.15);
 
   // Fields without a parameter keep their DetectorConfig defaults.
   const DetectorConfig defaults;
@@ -105,6 +108,9 @@ TEST(Parameters, DefaultsMatchBaseline) {
   EXPECT_EQ(config.detector.tracker.max_track_age, defaults.tracker.max_track_age);
   EXPECT_EQ(config.detector.tracker.process_noise, defaults.tracker.process_noise);
   EXPECT_EQ(config.detector.fit.cauchy_loss_scale, defaults.fit.cauchy_loss_scale);
+  EXPECT_EQ(config.detector.cluster.max_history_misses, defaults.cluster.max_history_misses);
+  EXPECT_EQ(config.detector.cluster.history_distance_threshold,
+            defaults.cluster.history_distance_threshold);
 
   // The default crop window is empty: one warning, as in the former node.
   EXPECT_EQ(countLogs(name, kEmptyCropWarning) - warnings_before, 1u);
@@ -133,6 +139,7 @@ TEST(Parameters, ShippedYamlLoads) {
   EXPECT_EQ(config.detector.path.sample_interval, 0.05f);
   EXPECT_EQ(config.detector.preprocess.curb_reference_row, 30);
   EXPECT_EQ(config.detector.preprocess.curb_reference_col, 5);
+  EXPECT_EQ(config.detector.cluster.history_distance_threshold, 0.15);
   EXPECT_EQ(countLogs(name, kEmptyCropWarning), warnings_before);
 }
 
@@ -278,6 +285,34 @@ TEST(Parameters, NegativeReferenceCellIsRejected) {
             std::string::npos)
       << error;
   EXPECT_EQ(countOccurrences(error, "\n  - "), 3u) << error;
+}
+
+TEST(Parameters, ChamferDistanceThresholdIsConfigurable) {
+  const auto node = makeNode("params_chamfer", {{"chamfer_distance_threshold", 0.3}});
+  EXPECT_EQ(loadNodeConfig(*node).detector.cluster.history_distance_threshold, 0.3);
+
+  // 0 switches the comparison off; an integer is accepted for the double.
+  const auto off = makeNode("params_chamfer_off", {{"chamfer_distance_threshold", 0}});
+  EXPECT_EQ(loadNodeConfig(*off).detector.cluster.history_distance_threshold, 0.0);
+  EXPECT_EQ(off->get_parameter("chamfer_distance_threshold").get_type(),
+            rclcpp::ParameterType::PARAMETER_DOUBLE);
+}
+
+TEST(Parameters, NegativeChamferDistanceThresholdIsRejected) {
+  const auto node = makeNode("params_chamfer_negative", {{"chamfer_distance_threshold", -0.1}});
+  const std::string error = loadError(*node);
+
+  EXPECT_EQ(error.rfind(kErrorPrefix, 0), 0u) << error;
+  EXPECT_NE(error.find("\n  - cluster.history_distance_threshold (chamfer_distance_threshold) "
+                       "must be >= 0 when cluster.enable (ENABLE_DBSCAN) is true, got -0.1"),
+            std::string::npos)
+      << error;
+  EXPECT_EQ(countOccurrences(error, "\n  - "), 1u) << error;
+
+  // B11: without clustering the value is not used and not checked.
+  const auto unused = makeNode("params_chamfer_unused",
+                               {{"chamfer_distance_threshold", -0.1}, {"ENABLE_DBSCAN", false}});
+  EXPECT_EQ(loadNodeConfig(*unused).detector.cluster.history_distance_threshold, -0.1);
 }
 
 TEST(Parameters, UnknownKeysAreIgnored) {

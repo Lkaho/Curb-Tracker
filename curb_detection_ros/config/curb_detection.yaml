@@ -70,8 +70,9 @@
     # check uses it. Type integer, default 3, must be >= 0.
     fit_order: 2
 
-    # Run DBSCAN on the curb feature points and keep the dominant cluster;
-    # false keeps all feature points. Type bool, default true, not validated.
+    # Run DBSCAN on the curb feature points and keep one cluster (the dominant
+    # one, or see chamfer_distance_threshold); false keeps all feature points.
+    # Type bool, default true, not validated.
     ENABLE_DBSCAN: true
 
     # DBSCAN neighbourhood radius [m]. Type double (stored as float), default
@@ -82,6 +83,21 @@
     # needs. Type integer, default 100, must be >= 1 when ENABLE_DBSCAN is
     # true.
     min_p_in_radius: 3
+
+    # Comparison of the clusters of a frame with the curb tracked so far [m].
+    # While there are tracks, a cluster whose chamfer distance to them (the
+    # mean nearest-point distance in both directions, over the range along x
+    # that both cover) is this value or more is rejected: it lies beside the
+    # tracked curb, like the far edge of the curb or an object on the road.
+    # Of the other clusters the largest is taken. A cluster ahead of or behind
+    # the tracked part cannot be compared and is taken only if it has more
+    # points than every rejected cluster. A frame in which nothing can be
+    # taken is skipped; after 3 such frames in a row the next one removes the
+    # tracks and starts again with the dominant cluster.
+    # 0 switches the comparison off: every frame takes its dominant cluster,
+    # as the original implementation did. Type double, default 0.15 (1.5
+    # cells of a 0.1 m map), must be >= 0 when ENABLE_DBSCAN is true.
+    chamfer_distance_threshold: 0.15
 
     # Association gate between a measurement and its nearest track [m]
     # (strictly less than). Type double, default 0.2, not validated.

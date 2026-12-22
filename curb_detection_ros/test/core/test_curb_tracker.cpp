@@ -221,6 +221,84 @@ TEST(CurbTracker, AssociationTieGoesToLowerIndex) {
   EXPECT_EQ(tracker.tracks()[1].position.y(), 1.0f);
 }
 
+TEST(CurbTracker, PredictPositionsWithoutTracksIsEmpty) {
+  const CurbTracker tracker(TrackerConfig{});
+  EXPECT_EQ(tracker.predictPositions(kIdentity).cols(), 0);
+}
+
+// The comparison of a new frame with the tracks needs what update() will
+// associate the frame with, before update() is called.
+TEST(CurbTracker, PredictPositionsEqualsThePredictionOfTheNextUpdate) {
+  CurbTracker tracker(TrackerConfig{});
+  const Points measurements = {Eigen::Vector2f(0.0f, 0.5f), Eigen::Vector2f(1.0f, 0.6f),
+                               Eigen::Vector2f(2.0f, 0.7f)};
+  tracker.update(measurements, kIdentity);
+
+  // A forward motion with a turn.
+  Eigen::Matrix4f T = translation(-0.5f, 0.1f, 0.0f);
+  const float angle = 0.1f;
+  T(0, 0) = std::cos(angle);
+  T(0, 1) = std::sin(angle);
+  T(1, 0) = -std::sin(angle);
+  T(1, 1) = std::cos(angle);
+  const Eigen::Matrix2Xf predicted = tracker.predictPositions(T);
+  ASSERT_EQ(predicted.cols(), 3);
+  for (std::size_t i = 0; i < measurements.size(); ++i) {
+    const auto col = static_cast<Eigen::Index>(i);
+    const Eigen::Vector2f expected =
+        T.topLeftCorner<2, 2>() * measurements[i] + T.topRightCorner<2, 1>();
+    EXPECT_NEAR(predicted(0, col), expected.x(), 1e-6) << "track " << i;
+    EXPECT_NEAR(predicted(1, col), expected.y(), 1e-6) << "track " << i;
+  }
+
+  // The tracker is unchanged.
+  ASSERT_EQ(tracker.tracks().size(), std::size_t{3});
+  for (std::size_t i = 0; i < measurements.size(); ++i) {
+    const CurbTrack& track = tracker.tracks()[i];
+    EXPECT_EQ(track.position.x(), measurements[i].x()) << "track " << i;
+    EXPECT_EQ(track.position.y(), measurements[i].y()) << "track " << i;
+    EXPECT_EQ(track.age, 0) << "track " << i;
+    expectConsistent(track);
+  }
+  EXPECT_FALSE(tracker.lastPredictedPositions().has_value());
+
+  tracker.update({}, T);
+  ASSERT_TRUE(tracker.lastPredictedPositions().has_value());
+  const Eigen::Matrix2Xf& of_update = *tracker.lastPredictedPositions();
+  ASSERT_EQ(of_update.cols(), predicted.cols());
+  for (Eigen::Index col = 0; col < predicted.cols(); ++col) {
+    EXPECT_FLOAT_EQ(predicted(0, col), of_update(0, col)) << "track " << col;
+    EXPECT_FLOAT_EQ(predicted(1, col), of_update(1, col)) << "track " << col;
+  }
+}
+
+// Tracks that the next update() erases are no part of the history.
+TEST(CurbTracker, PredictPositionsLeavesOutTracksThatTheNextUpdateErases) {
+  TrackerConfig config;
+  config.max_track_age = 1;
+  CurbTracker tracker(config);
+  const Points old_point = {Eigen::Vector2f(1.0f, 1.0f)};
+  tracker.update(old_point, kIdentity);
+  tracker.update(old_point, kIdentity);
+  ASSERT_EQ(tracker.tracks().size(), std::size_t{1});
+  EXPECT_EQ(tracker.tracks()[0].age, 1);
+  EXPECT_EQ(tracker.predictPositions(kIdentity).cols(), 1);
+
+  // The old track reaches age 2; the second measurement becomes a new track.
+  tracker.update({Eigen::Vector2f(1.0f, 1.0f), Eigen::Vector2f(5.0f, 1.0f)}, kIdentity);
+  ASSERT_EQ(tracker.tracks().size(), std::size_t{2});
+  EXPECT_EQ(tracker.tracks()[0].age, 2);
+  EXPECT_EQ(tracker.tracks()[1].age, 0);
+  const Eigen::Matrix2Xf predicted = tracker.predictPositions(kIdentity);
+  ASSERT_EQ(predicted.cols(), 1);
+  EXPECT_NEAR(predicted(0, 0), 5.0f, 1e-6);
+  EXPECT_NEAR(predicted(1, 0), 1.0f, 1e-6);
+
+  tracker.update({}, kIdentity);
+  ASSERT_TRUE(tracker.lastPredictedPositions().has_value());
+  EXPECT_EQ(tracker.lastPredictedPositions()->cols(), 1);
+}
+
 TEST(CurbTracker, ResetClearsTracksAndPrediction) {
   CurbTracker tracker(TrackerConfig{});
   tracker.update({Eigen::Vector2f(1.0f, 1.0f)}, kIdentity);

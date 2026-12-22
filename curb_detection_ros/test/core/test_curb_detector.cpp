@@ -38,6 +38,38 @@ grid_map::GridMap makeMap(double length = 10.0, bool flat = false) {
 /// 10 m x 10 m map of zeros.
 grid_map::GridMap makeFlatMap() { return makeMap(10.0, true); }
 
+/// 10 m x 10 m map with kCurbHeight in the cells whose centre (x, y) @p high accepts.
+template <typename Predicate>
+grid_map::GridMap makeMapWith(Predicate high) {
+  grid_map::GridMap map = makeFlatMap();
+  grid_map::Matrix& elevation = map["elevation"];
+  for (Eigen::Index i = 0; i < elevation.rows(); ++i) {
+    for (Eigen::Index j = 0; j < elevation.cols(); ++j) {
+      grid_map::Position position;
+      map.getPosition(grid_map::Index(i, j), position);
+      elevation(i, j) = high(position.x(), position.y()) ? kCurbHeight : 0.f;
+    }
+  }
+  return map;
+}
+
+/// A step like the curb of makeMap(), 0.3 m further from the road: its curb
+/// cells lie at y = 1.35, beside the tracks of a curb at kCurbY.
+grid_map::GridMap makeFarStepMap() {
+  return makeMapWith([](double, double y) { return y > 1.3; });
+}
+
+/// Two ridges of two cells width: a short one next to the curb of makeMap()
+/// (cells at y = 1.05 and 1.15, x from -1.45 to -0.55) and a long one 0.5 m
+/// further from the road (y = 1.55 and 1.65, every x).
+grid_map::GridMap makeTwoRidgesMap() {
+  return makeMapWith([](double x, double y) {
+    const bool near_ridge = y > 1.0 && y < 1.2 && x > -1.5 && x < -0.5;
+    const bool far_ridge = y > 1.5 && y < 1.7;
+    return near_ridge || far_ridge;
+  });
+}
+
 /// Parameters of the smoke test.
 DetectorConfig baseConfig() {
   DetectorConfig config;
@@ -70,6 +102,20 @@ void expectPathOnCurb(const Eigen::Matrix2Xf& path) {
   for (Eigen::Index k = 0; k < path.cols(); ++k) {
     EXPECT_NEAR(path(1, k), kCurbY, 1e-3) << "sample " << k;
   }
+}
+
+/// Expects a frame that the history skipped: features only, no selected cluster.
+void expectSkippedByHistory(const DetectionResult& result) {
+  EXPECT_EQ(result.status, DetectionStatus::kNoClusterNearHistory);
+  EXPECT_FALSE(result.history_dropped);
+  EXPECT_FALSE(result.history_distance.has_value());
+  ASSERT_TRUE(result.feature_points.has_value());
+  EXPECT_GT(result.feature_points->cols(), 0);
+  ASSERT_TRUE(result.clustered_points.has_value());
+  EXPECT_EQ(result.clustered_points->cols(), 0);
+  EXPECT_FALSE(result.frame_curb_points.has_value());
+  EXPECT_FALSE(result.predicted_track_points.has_value());
+  EXPECT_FALSE(result.tracking_path.has_value());
 }
 
 /// Expects the fields after the crop grid to be absent.
@@ -117,6 +163,10 @@ TEST(CurbDetector, FirstFrameGivesTheCurbPath) {
   ASSERT_TRUE(detector.heightReference().has_value());
   EXPECT_NEAR(detector.heightReference()->curb, 0.15, 1e-6);
   EXPECT_NEAR(detector.heightReference()->ground, 0.0, 1e-6);
+
+  // Without tracks there is no history to compare the cluster with.
+  EXPECT_FALSE(result.history_distance.has_value());
+  EXPECT_FALSE(result.history_dropped);
 }
 
 // The second frame has many-to-one matches and a far-end distance of about 0.1
@@ -134,6 +184,10 @@ TEST(CurbDetector, SecondFrameAfterForwardMotionKeepsTheCurb) {
   EXPECT_TRUE(result.predicted_track_points.has_value());
   ASSERT_TRUE(result.tracking_path.has_value());
   expectPathOnCurb(*result.tracking_path);
+  // The cluster lies on the tracks of the first frame.
+  ASSERT_TRUE(result.history_distance.has_value());
+  EXPECT_LT(*result.history_distance, 1e-3f);
+  EXPECT_FALSE(result.history_dropped);
 
   ASSERT_FALSE(detector.tracker().tracks().empty());
   for (const CurbTrack& track : detector.tracker().tracks()) {
@@ -207,6 +261,199 @@ TEST(CurbDetector, MotionIsRelativeToTheLastSuccessfulFrame) {
     EXPECT_NEAR(predicted(0, i), first_tracks(0, i) - 0.5f, 1e-5) << "track " << i;
     EXPECT_NEAR(predicted(1, i), first_tracks(1, i), 1e-5) << "track " << i;
   }
+}
+
+// The case the comparison with the tracks is for: the largest cluster of the
+// frame is not the curb.
+TEST(CurbDetector, LargerClusterBesideTheTrackedCurbIsNotSelected) {
+  CurbDetector detector(baseConfig());
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+
+  const DetectionResult result = detector.process(makeTwoRidgesMap(), kIdentity, kOrigin);
+  ASSERT_EQ(result.status, DetectionStatus::kOk);
+  EXPECT_FALSE(result.history_dropped);
+  // Half of the points of the near ridge lie one cell behind the tracks.
+  ASSERT_TRUE(result.history_distance.has_value());
+  EXPECT_NEAR(*result.history_distance, 0.025f, 5e-3f);
+  ASSERT_TRUE(result.feature_points.has_value());
+  ASSERT_TRUE(result.clustered_points.has_value());
+  ASSERT_GT(result.clustered_points->cols(), 0);
+  // The far ridge has more points, but only the near one was taken.
+  EXPECT_GT(result.feature_points->cols(), 3 * result.clustered_points->cols());
+  EXPECT_LT(result.clustered_points->row(1).maxCoeff(), 1.2f);
+  EXPECT_GT(result.clustered_points->row(0).minCoeff(), -1.5f);
+  EXPECT_LT(result.clustered_points->row(0).maxCoeff(), -0.5f);
+
+  ASSERT_TRUE(result.tracking_path.has_value());
+  const Eigen::Matrix2Xf& path = *result.tracking_path;
+  ASSERT_GT(path.cols(), 0);
+  for (Eigen::Index k = 0; k < path.cols(); ++k) {
+    EXPECT_NEAR(path(1, k), kCurbY, 0.1) << "sample " << k;
+  }
+}
+
+// chamfer_distance_threshold = 0 is the original selection: the dominant cluster.
+TEST(CurbDetector, WithoutTheComparisonTheLargestClusterIsSelected) {
+  DetectorConfig config = baseConfig();
+  config.cluster.history_distance_threshold = 0.0;
+  CurbDetector detector(config);
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+
+  const DetectionResult result = detector.process(makeTwoRidgesMap(), kIdentity, kOrigin);
+  ASSERT_EQ(result.status, DetectionStatus::kOk);
+  EXPECT_FALSE(result.history_distance.has_value());
+  EXPECT_FALSE(result.history_dropped);
+  ASSERT_TRUE(result.clustered_points.has_value());
+  ASSERT_GT(result.clustered_points->cols(), 0);
+  EXPECT_GT(result.clustered_points->row(1).minCoeff(), 1.4f);
+
+  // The path is pulled off the curb, towards the far ridge.
+  ASSERT_TRUE(result.tracking_path.has_value());
+  EXPECT_GT(result.tracking_path->row(1).maxCoeff(), kCurbY + 0.1);
+
+  // Nor is a frame ever skipped.
+  CurbDetector other(config);
+  ASSERT_EQ(other.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+  const DetectionResult far_step = other.process(makeFarStepMap(), kIdentity, kOrigin);
+  EXPECT_EQ(far_step.status, DetectionStatus::kOk);
+  EXPECT_FALSE(far_step.history_dropped);
+}
+
+// A frame whose clusters all lie beside the tracks changes nothing; after
+// max_history_misses (3) such frames in a row the next one starts again.
+TEST(CurbDetector, FramesBesideTheTrackedCurbAreSkippedThenTheTracksAreDropped) {
+  CurbDetector detector(baseConfig());
+  ASSERT_EQ(detector.config().cluster.max_history_misses, 3);
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+  const Eigen::Matrix2Xf first_tracks = detector.tracker().trackPositions();
+  ASSERT_GT(first_tracks.cols(), 0);
+
+  const grid_map::GridMap far_step = makeFarStepMap();
+  for (int miss = 1; miss <= 3; ++miss) {
+    SCOPED_TRACE(miss);
+    expectSkippedByHistory(detector.process(far_step, kIdentity, kOrigin));
+    EXPECT_TRUE(detector.tracker().trackPositions() == first_tracks);
+  }
+
+  const DetectionResult restart = detector.process(far_step, kIdentity, kOrigin);
+  ASSERT_EQ(restart.status, DetectionStatus::kOk);
+  EXPECT_TRUE(restart.history_dropped);
+  EXPECT_FALSE(restart.history_distance.has_value());
+  // Like a first frame: the tracker only creates tracks, now on the far step.
+  EXPECT_FALSE(restart.predicted_track_points.has_value());
+  ASSERT_TRUE(restart.tracking_path.has_value());
+  ASSERT_GT(restart.tracking_path->cols(), 0);
+  for (Eigen::Index k = 0; k < restart.tracking_path->cols(); ++k) {
+    EXPECT_NEAR((*restart.tracking_path)(1, k), 1.35, 1e-3) << "sample " << k;
+  }
+
+  // The new tracks are the history of the next frame.
+  const DetectionResult next = detector.process(far_step, kIdentity, kOrigin);
+  ASSERT_EQ(next.status, DetectionStatus::kOk);
+  EXPECT_FALSE(next.history_dropped);
+  ASSERT_TRUE(next.history_distance.has_value());
+  EXPECT_LT(*next.history_distance, 1e-3f);
+}
+
+TEST(CurbDetector, FrameOnTheTrackedCurbResetsTheMissCounter) {
+  CurbDetector detector(baseConfig());
+  const grid_map::GridMap curb = makeMap();
+  const grid_map::GridMap far_step = makeFarStepMap();
+  ASSERT_EQ(detector.process(curb, kIdentity, kOrigin).status, DetectionStatus::kOk);
+  expectSkippedByHistory(detector.process(far_step, kIdentity, kOrigin));
+  expectSkippedByHistory(detector.process(far_step, kIdentity, kOrigin));
+  ASSERT_EQ(detector.process(curb, kIdentity, kOrigin).status, DetectionStatus::kOk);
+  // Three more misses are skipped; without the reset the second one would
+  // already drop the tracks.
+  for (int miss = 1; miss <= 3; ++miss) {
+    SCOPED_TRACE(miss);
+    expectSkippedByHistory(detector.process(far_step, kIdentity, kOrigin));
+  }
+  EXPECT_TRUE(detector.process(far_step, kIdentity, kOrigin).history_dropped);
+}
+
+TEST(CurbDetector, ZeroHistoryMissesDropsTheTracksAtOnce) {
+  DetectorConfig config = baseConfig();
+  config.cluster.max_history_misses = 0;
+  CurbDetector detector(config);
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+  const DetectionResult result = detector.process(makeFarStepMap(), kIdentity, kOrigin);
+  EXPECT_EQ(result.status, DetectionStatus::kOk);
+  EXPECT_TRUE(result.history_dropped);
+}
+
+// Like Q11 for a skipped frame: it has no fit, so the motion of the next
+// frame is measured from the frame before it (-0.5, not -0.3).
+TEST(CurbDetector, SkippedFrameKeepsTheMotionReference) {
+  CurbDetector detector(baseConfig());
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+  const Eigen::Matrix2Xf first_tracks = detector.tracker().trackPositions();
+  ASSERT_GT(first_tracks.cols(), 0);
+
+  expectSkippedByHistory(
+      detector.process(makeFarStepMap(), translation(-0.2f, 0.f, 0.f), Eigen::Vector2d(0.2, 0.0)));
+
+  const DetectionResult result =
+      detector.process(makeMap(), translation(-0.5f, 0.f, 0.f), Eigen::Vector2d(0.5, 0.0));
+  ASSERT_EQ(result.status, DetectionStatus::kOk);
+  ASSERT_TRUE(result.predicted_track_points.has_value());
+  const Eigen::Matrix2Xf& predicted = *result.predicted_track_points;
+  ASSERT_EQ(predicted.cols(), first_tracks.cols());
+  for (Eigen::Index i = 0; i < predicted.cols(); ++i) {
+    EXPECT_NEAR(predicted(0, i), first_tracks(0, i) - 0.5f, 1e-5) << "track " << i;
+    EXPECT_NEAR(predicted(1, i), first_tracks(1, i), 1e-5) << "track " << i;
+  }
+}
+
+// The curb behind a gap: the only cluster lies ahead of the tracked part, so
+// the tracks cannot contradict it, although it is not in line with them.
+TEST(CurbDetector, ClusterAheadOfTheTrackedCurbIsTakenOnTrust) {
+  CurbDetector detector(baseConfig());
+  ASSERT_EQ(detector.process(makeMap(), kIdentity, kOrigin).status, DetectionStatus::kOk);
+  // Largest x of the tracks after the motion of 1.5 m.
+  const float history_end = detector.tracker().trackPositions().row(0).maxCoeff() - 1.5f;
+
+  const grid_map::GridMap ahead =
+      makeMapWith([](double x, double y) { return x > 3.0 && y > 1.5 && y < 1.7; });
+  const DetectionResult result =
+      detector.process(ahead, translation(-1.5f, 0.f, 0.f), Eigen::Vector2d(1.5, 0.0));
+  ASSERT_EQ(result.status, DetectionStatus::kOk);
+  EXPECT_FALSE(result.history_dropped);
+  EXPECT_FALSE(result.history_distance.has_value());
+  ASSERT_TRUE(result.clustered_points.has_value());
+  ASSERT_GT(result.clustered_points->cols(), 0);
+  EXPECT_GT(result.clustered_points->row(0).minCoeff(), history_end);
+  EXPECT_GT(result.clustered_points->row(1).minCoeff(), 1.4f);
+}
+
+// A frame without any cluster to fit is no verdict of the history: it fails as
+// it did before, and it is not counted as a miss.
+TEST(CurbDetector, FrameWithoutClustersIsNotAHistoryMiss) {
+  DetectorConfig config = baseConfig();
+  // Only a ridge, with its two rows of curb cells, has core points now.
+  config.cluster.min_points = 6;
+  CurbDetector detector(config);
+  // The plateau behind the crop window holds the curb reference cell.
+  const grid_map::GridMap ridge =
+      makeMapWith([](double, double y) { return (y > 1.0 && y < 1.2) || y > 4.0; });
+  const grid_map::GridMap far_ridge =
+      makeMapWith([](double, double y) { return y > 1.5 && y < 1.7; });
+  ASSERT_EQ(detector.process(ridge, kIdentity, kOrigin).status, DetectionStatus::kOk);
+  const Eigen::Matrix2Xf first_tracks = detector.tracker().trackPositions();
+
+  // One row of curb cells: no point has six neighbours.
+  const DetectionResult no_cluster = detector.process(makeMap(), kIdentity, kOrigin);
+  EXPECT_EQ(no_cluster.status, DetectionStatus::kNotEnoughClusterPoints);
+  EXPECT_FALSE(no_cluster.history_dropped);
+  ASSERT_TRUE(no_cluster.clustered_points.has_value());
+  EXPECT_EQ(no_cluster.clustered_points->cols(), 0);
+  EXPECT_TRUE(detector.tracker().trackPositions() == first_tracks);
+
+  for (int miss = 1; miss <= 3; ++miss) {
+    SCOPED_TRACE(miss);
+    expectSkippedByHistory(detector.process(far_ridge, kIdentity, kOrigin));
+  }
+  EXPECT_TRUE(detector.process(far_ridge, kIdentity, kOrigin).history_dropped);
 }
 
 TEST(CurbDetector, ReferenceUnavailableOnSmallMap) {
