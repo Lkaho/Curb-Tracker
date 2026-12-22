@@ -12,10 +12,29 @@ namespace curb_detection {
 struct CropCell {
   /// Cell centre in the base frame [m] (x forward, y left).
   Eigen::Vector2f position = Eigen::Vector2f::Zero();
-  /// Processed (binarized and median-filtered) height of the map cell under the centre [m].
+  /// Centre of the map cell under the cell centre, in the base frame [m].
+  Eigen::Vector2f map_cell_centre = Eigen::Vector2f::Zero();
+  /// Processed (binarized and median-filtered) height of that map cell [m].
   float height = 0.f;
   /// True if the cell is classified as a curb cell.
   bool is_curb = false;
+};
+
+/**
+ * @brief A curb cell of the crop grid, as two points in the base frame [m].
+ *
+ * The crop grid moves with the vehicle and the map does not, so @c cell is
+ * quantized relative to the vehicle and @c position relative to the map: while
+ * the vehicle moves by less than a cell, @c cell stays where it is in the base
+ * frame, and @c position stays where it is in the map frame. @c cell is for the
+ * steps that count cells of the regular grid (clustering, the far-edge band,
+ * the range of a fit); the curb is where @c position is.
+ */
+struct CurbPoint {
+  /// CropCell::position: centre of the crop cell.
+  Eigen::Vector2f cell = Eigen::Vector2f::Zero();
+  /// CropCell::map_cell_centre: centre of the map cell under it.
+  Eigen::Vector2f position = Eigen::Vector2f::Zero();
 };
 
 /**

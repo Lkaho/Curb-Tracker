@@ -10,7 +10,11 @@
     layer: elevation
     length_x: 10.0
     length_y: 10.0
-    resolution: 0.1
+    # Cell size as in the paper. The curb can be located to about half a cell,
+    # and a curb at a small angle to the axes of the map is a staircase of
+    # one-cell steps: with 0.1 m cells the heading of the vehicle visibly
+    # follows these steps.
+    resolution: 0.05
     # Range limits of the points, in the sensor frame [m].
     min_range: 0.4
     max_range: 15.0
@@ -18,5 +22,5 @@
     min_height: -1.0
     max_height: 1.5
     fusion_weight: 0.5
-    hole_fill_passes: 2
+    hole_fill_passes: 4
     hole_fill_min_neighbours: 3

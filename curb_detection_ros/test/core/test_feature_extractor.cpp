@@ -9,9 +9,12 @@
 
 namespace {
 
+using curb_detection::cellCentres;
 using curb_detection::classifyCurbCells;
 using curb_detection::collectCurbPoints;
 using curb_detection::CropGrid;
+using curb_detection::CurbPoint;
+using curb_detection::positions;
 using curb_detection::removeFarEdgePoints;
 
 struct Cell {
@@ -84,6 +87,8 @@ TEST(CropGrid, RowMajorStorageAndDefaults) {
   for (const auto& cell : grid.cells()) {
     EXPECT_EQ(cell.position.x(), 0.f);
     EXPECT_EQ(cell.position.y(), 0.f);
+    EXPECT_EQ(cell.map_cell_centre.x(), 0.f);
+    EXPECT_EQ(cell.map_cell_centre.y(), 0.f);
     EXPECT_EQ(cell.height, 0.f);
     EXPECT_FALSE(cell.is_curb);
   }
@@ -216,11 +221,17 @@ TEST(ClassifyCurbCells, MatchesOriginalImplementationOnRandomGrids) {
 // collectCurbPoints
 // ---------------------------------------------------------------------------
 
-TEST(CollectCurbPoints, ReturnsCurbPositionsInRowMajorOrder) {
+/// The map cell centre that the tests give the crop cell at @p position.
+Eigen::Vector2f centreOf(const Eigen::Vector2f& position) {
+  return position + Eigen::Vector2f(0.25f, -0.125f);
+}
+
+TEST(CollectCurbPoints, ReturnsCurbCellsInRowMajorOrder) {
   CropGrid grid(3, 4);
   for (int i = 0; i < grid.rows(); ++i) {
     for (int j = 0; j < grid.cols(); ++j) {
       grid.at(i, j).position = Eigen::Vector2f(static_cast<float>(10 * i + j), static_cast<float>(-j));
+      grid.at(i, j).map_cell_centre = centreOf(grid.at(i, j).position);
     }
   }
   grid.at(2, 0).is_curb = true;
@@ -228,13 +239,14 @@ TEST(CollectCurbPoints, ReturnsCurbPositionsInRowMajorOrder) {
   grid.at(1, 1).is_curb = true;
   grid.at(0, 1).is_curb = true;
 
-  const std::vector<Eigen::Vector2f> points = collectCurbPoints(grid);
+  const std::vector<CurbPoint> points = collectCurbPoints(grid);
   const std::vector<Eigen::Vector2f> expected = {
       Eigen::Vector2f(1.f, -1.f), Eigen::Vector2f(3.f, -3.f), Eigen::Vector2f(11.f, -1.f),
       Eigen::Vector2f(20.f, 0.f)};
   ASSERT_EQ(points.size(), expected.size());
   for (std::size_t k = 0; k < expected.size(); ++k) {
-    EXPECT_EQ(points[k], expected[k]) << "at " << k;
+    EXPECT_EQ(points[k].cell, expected[k]) << "at " << k;
+    EXPECT_EQ(points[k].position, centreOf(expected[k])) << "at " << k;
   }
 }
 
@@ -247,43 +259,87 @@ TEST(CollectCurbPoints, NoCurbCellsGivesEmptyVector) {
 // removeFarEdgePoints
 // ---------------------------------------------------------------------------
 
+/// Curb points with the given crop cell centres and the map cell centres of centreOf().
+std::vector<CurbPoint> makePoints(const std::vector<Eigen::Vector2f>& cells) {
+  std::vector<CurbPoint> points;
+  for (const Eigen::Vector2f& cell : cells) {
+    points.push_back({cell, centreOf(cell)});
+  }
+  return points;
+}
+
+/// Expects the points of makePoints(@p cells), in that order.
+void expectPoints(const std::vector<CurbPoint>& points, const std::vector<Eigen::Vector2f>& cells) {
+  ASSERT_EQ(points.size(), cells.size());
+  for (std::size_t k = 0; k < cells.size(); ++k) {
+    EXPECT_EQ(points[k].cell, cells[k]) << "at " << k;
+    EXPECT_EQ(points[k].position, centreOf(cells[k])) << "at " << k;
+  }
+}
+
 TEST(RemoveFarEdgePoints, EmptyInputIsNoOp) {
-  std::vector<Eigen::Vector2f> points;
+  std::vector<CurbPoint> points;
   removeFarEdgePoints(points, 0.8);
   EXPECT_TRUE(points.empty());
 }
 
 TEST(RemoveFarEdgePoints, KeepsTheBoundaryAndTheOrder) {
   // x_max = 2.0f, margin 0.5: the limit is exactly 1.5.
-  std::vector<Eigen::Vector2f> points = {
-      Eigen::Vector2f(0.f, 0.f),        Eigen::Vector2f(1.5000001f, 1.f),
-      Eigen::Vector2f(1.5f, 2.f),       Eigen::Vector2f(2.0f, 3.f),
-      Eigen::Vector2f(-1.f, 4.f),       Eigen::Vector2f(1.9f, 5.f),
-      Eigen::Vector2f(1.4f, 6.f)};
+  std::vector<CurbPoint> points = makePoints(
+      {Eigen::Vector2f(0.f, 0.f), Eigen::Vector2f(1.5000001f, 1.f), Eigen::Vector2f(1.5f, 2.f),
+       Eigen::Vector2f(2.0f, 3.f), Eigen::Vector2f(-1.f, 4.f), Eigen::Vector2f(1.9f, 5.f),
+       Eigen::Vector2f(1.4f, 6.f)});
   removeFarEdgePoints(points, 0.5);
-  const std::vector<Eigen::Vector2f> expected = {Eigen::Vector2f(0.f, 0.f), Eigen::Vector2f(1.5f, 2.f),
-                                                 Eigen::Vector2f(-1.f, 4.f), Eigen::Vector2f(1.4f, 6.f)};
-  ASSERT_EQ(points.size(), expected.size());
-  for (std::size_t k = 0; k < expected.size(); ++k) {
-    EXPECT_EQ(points[k], expected[k]) << "at " << k;
-  }
+  expectPoints(points, {Eigen::Vector2f(0.f, 0.f), Eigen::Vector2f(1.5f, 2.f),
+                        Eigen::Vector2f(-1.f, 4.f), Eigen::Vector2f(1.4f, 6.f)});
 }
 
 TEST(RemoveFarEdgePoints, ComparesInDouble) {
   // double(1.2f) = 1.2000000476... > 2.0 - 0.8 = 1.19999999999999996: removed
   // (a float comparison 1.2f > 2.0f - 0.8f would keep it).
-  std::vector<Eigen::Vector2f> points = {Eigen::Vector2f(2.0f, 0.f), Eigen::Vector2f(1.2f, 1.f),
-                                         Eigen::Vector2f(1.1f, 2.f)};
+  std::vector<CurbPoint> points = makePoints(
+      {Eigen::Vector2f(2.0f, 0.f), Eigen::Vector2f(1.2f, 1.f), Eigen::Vector2f(1.1f, 2.f)});
   removeFarEdgePoints(points, 0.8);
-  ASSERT_EQ(points.size(), 1u);
-  EXPECT_EQ(points[0], Eigen::Vector2f(1.1f, 2.f));
+  expectPoints(points, {Eigen::Vector2f(1.1f, 2.f)});
 }
 
 TEST(RemoveFarEdgePoints, ZeroMarginKeepsEverything) {
-  std::vector<Eigen::Vector2f> points = {Eigen::Vector2f(2.0f, 0.f), Eigen::Vector2f(2.0f, 1.f),
-                                         Eigen::Vector2f(1.0f, 2.f)};
+  std::vector<CurbPoint> points = makePoints(
+      {Eigen::Vector2f(2.0f, 0.f), Eigen::Vector2f(2.0f, 1.f), Eigen::Vector2f(1.0f, 2.f)});
   removeFarEdgePoints(points, 0.0);
   EXPECT_EQ(points.size(), 3u);
+}
+
+// The band is a number of rows of the crop grid, whatever map cells lie under them.
+TEST(RemoveFarEdgePoints, GoesByTheCropCellNotByTheMapCell) {
+  std::vector<CurbPoint> points = {
+      {Eigen::Vector2f(2.0f, 0.f), Eigen::Vector2f(0.f, 0.f)},
+      {Eigen::Vector2f(1.0f, 0.f), Eigen::Vector2f(5.f, 0.f)},
+      {Eigen::Vector2f(1.6f, 0.f), Eigen::Vector2f(-5.f, 0.f)}};
+  removeFarEdgePoints(points, 0.5);
+  ASSERT_EQ(points.size(), 1u);
+  EXPECT_EQ(points[0].cell, Eigen::Vector2f(1.0f, 0.f));
+  EXPECT_EQ(points[0].position, Eigen::Vector2f(5.f, 0.f));
+}
+
+// ---------------------------------------------------------------------------
+// cellCentres, positions
+// ---------------------------------------------------------------------------
+
+TEST(CurbPointVectors, SplitThePointsInOrder) {
+  const std::vector<Eigen::Vector2f> cells = {Eigen::Vector2f(1.f, 2.f), Eigen::Vector2f(-3.f, 4.f),
+                                              Eigen::Vector2f(5.f, -6.f)};
+  const std::vector<CurbPoint> points = makePoints(cells);
+  const std::vector<Eigen::Vector2f> split_cells = cellCentres(points);
+  const std::vector<Eigen::Vector2f> split_positions = positions(points);
+  ASSERT_EQ(split_cells.size(), cells.size());
+  ASSERT_EQ(split_positions.size(), cells.size());
+  for (std::size_t k = 0; k < cells.size(); ++k) {
+    EXPECT_EQ(split_cells[k], cells[k]) << "at " << k;
+    EXPECT_EQ(split_positions[k], centreOf(cells[k])) << "at " << k;
+  }
+  EXPECT_TRUE(cellCentres({}).empty());
+  EXPECT_TRUE(positions({}).empty());
 }
 
 }  // namespace

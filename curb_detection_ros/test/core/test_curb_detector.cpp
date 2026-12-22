@@ -1,9 +1,13 @@
 #include "curb_detection_ros/core/curb_detector.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
+#include <string>
 
 #include <Eigen/Core>
+#include <Eigen/LU>
 #include <grid_map_core/GridMap.hpp>
 #include <gtest/gtest.h>
 
@@ -91,6 +95,29 @@ Eigen::Matrix4f translation(float x, float y, float z) {
   T(1, 3) = y;
   T(2, 3) = z;
   return T;
+}
+
+/// Transform from the map frame to the base frame of a vehicle at the map
+/// position (x, y) with the heading yaw [rad].
+Eigen::Matrix4f baseFromMap(float x, float y, float yaw) {
+  Eigen::Matrix4f T_map_base = Eigen::Matrix4f::Identity();
+  T_map_base(0, 0) = std::cos(yaw);
+  T_map_base(0, 1) = -std::sin(yaw);
+  T_map_base(1, 0) = std::sin(yaw);
+  T_map_base(1, 1) = std::cos(yaw);
+  T_map_base(0, 3) = x;
+  T_map_base(1, 3) = y;
+  return T_map_base.inverse();
+}
+
+/// The base-frame points @p points in the map frame.
+Eigen::Matrix2Xf toMapFrame(const Eigen::Matrix2Xf& points, const Eigen::Matrix4f& T_base_map) {
+  const Eigen::Matrix4f T_map_base = T_base_map.inverse();
+  Eigen::Matrix2Xf mapped(2, points.cols());
+  for (Eigen::Index k = 0; k < points.cols(); ++k) {
+    mapped.col(k) = (T_map_base * Eigen::Vector4f(points(0, k), points(1, k), 0.f, 1.f)).head<2>();
+  }
+  return mapped;
 }
 
 const Eigen::Matrix4f kIdentity = Eigen::Matrix4f::Identity();
@@ -514,6 +541,74 @@ TEST(CurbDetector, TooFewTracksGiveNoTrackingPath) {
   EXPECT_FALSE(result.predicted_track_points.has_value());
   EXPECT_FALSE(result.tracking_path.has_value());
   EXPECT_EQ(detector.tracker().tracks().size(), std::size_t{1});
+}
+
+// The curb points are centres of map cells: a curb that stands still in the map
+// is measured at the same place wherever the vehicle is within a cell. (At the
+// centres of the crop grid, which is laid out in the vehicle's frame, the path
+// would lie at y = kCurbY in the base frame for all of these poses: the measured
+// curb would move with the vehicle.)
+TEST(CurbDetector, PathIsWhereTheMapCellsAreForAnyOffsetOfTheVehicle) {
+  for (const float offset : {-0.12f, -0.04f, -0.02f, 0.013f, 0.03f, 0.045f, 0.07f}) {
+    SCOPED_TRACE("offset " + std::to_string(offset));
+    CurbDetector detector(baseConfig());
+    const Eigen::Matrix4f T_base_map = baseFromMap(0.021f, offset, 0.f);
+    const DetectionResult result =
+        detector.process(makeMap(), T_base_map, Eigen::Vector2d(0.021, offset));
+    ASSERT_EQ(result.status, DetectionStatus::kOk);
+    ASSERT_TRUE(result.feature_points.has_value());
+    ASSERT_TRUE(result.clustered_points.has_value());
+    ASSERT_TRUE(result.frame_curb_points.has_value());
+    ASSERT_TRUE(result.tracking_path.has_value());
+    for (const Eigen::Matrix2Xf* points :
+         {&*result.feature_points, &*result.clustered_points, &*result.frame_curb_points,
+          &*result.tracking_path}) {
+      ASSERT_GT(points->cols(), 0);
+      for (Eigen::Index k = 0; k < points->cols(); ++k) {
+        EXPECT_NEAR((*points)(1, k), kCurbY - offset, 1e-3) << "point " << k;
+      }
+    }
+    // The feature points are centres of map cells in x as well.
+    const Eigen::Matrix2Xf on_map = toMapFrame(*result.feature_points, T_base_map);
+    for (Eigen::Index k = 0; k < on_map.cols(); ++k) {
+      const float cells = on_map(0, k) / 0.1f - 0.5f;
+      EXPECT_NEAR(cells, std::round(cells), 1e-3) << "point " << k;
+    }
+    // The stations of the single-frame curb are those of the crop grid, as the
+    // tracker expects them: x = -(i + 0.5) * 0.1 + 3 in the base frame.
+    const float station = (3.f - (*result.frame_curb_points)(0, 0)) / 0.1f - 0.5f;
+    EXPECT_NEAR(station, std::round(station), 1e-3);
+  }
+}
+
+// The regression of the heading oscillation on straights: while the vehicle
+// drives along the curb and sways by less than a cell, the path does not move
+// in the map frame.
+TEST(CurbDetector, PathStandsStillInTheMapWhileTheVehicleSways) {
+  CurbDetector detector(baseConfig());
+  const grid_map::GridMap map = makeMap(30.0);
+  const float sway[] = {0.f, 0.03f, 0.044f, 0.02f, -0.015f, -0.04f, -0.03f, 0.01f, 0.035f, 0.f};
+  const float heading[] = {0.f, 0.008f, 0.002f, -0.009f, -0.012f, -0.003f, 0.006f, 0.011f, 0.f, -0.01f};
+  float largest_sway = 0.f;
+  for (int frame = 0; frame < 10; ++frame) {
+    SCOPED_TRACE("frame " + std::to_string(frame));
+    const float x = -4.f + 0.5f * static_cast<float>(frame);
+    const Eigen::Matrix4f T_base_map = baseFromMap(x, sway[frame], heading[frame]);
+    const DetectionResult result =
+        detector.process(map, T_base_map, Eigen::Vector2d(x, sway[frame]));
+    ASSERT_EQ(result.status, DetectionStatus::kOk);
+    ASSERT_TRUE(result.tracking_path.has_value());
+    const Eigen::Matrix2Xf path = toMapFrame(*result.tracking_path, T_base_map);
+    ASSERT_GT(path.cols(), 10);
+    for (Eigen::Index k = 0; k < path.cols(); ++k) {
+      EXPECT_NEAR(path(1, k), kCurbY, 0.01) << "sample " << k;
+    }
+    // In the base frame the path is where the sway puts it.
+    const Eigen::Index middle = result.tracking_path->cols() / 2;
+    EXPECT_NEAR((*result.tracking_path)(1, middle), kCurbY - sway[frame], 0.02);
+    largest_sway = std::max(largest_sway, std::abs(sway[frame]));
+  }
+  EXPECT_GT(largest_sway, 0.04f);
 }
 
 TEST(CurbDetector, FitOrderIsPassedToTheTracker) {

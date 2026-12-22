@@ -57,12 +57,16 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
   // 2. Curb feature points; the count is checked before the far-edge removal (Q9).
   classifyCurbCells(pre.crop_grid);
   r.crop_grid = std::move(pre.crop_grid);
-  std::vector<Eigen::Vector2f> features = collectCurbPoints(*r.crop_grid);
-  if (features.size() < min_points) {
+  std::vector<CurbPoint> curb_cells = collectCurbPoints(*r.crop_grid);
+  if (curb_cells.size() < min_points) {
     r.status = DetectionStatus::kNotEnoughFeaturePoints;
     return r;
   }
-  removeFarEdgePoints(features, config_.feature.far_edge_margin);
+  removeFarEdgePoints(curb_cells, config_.feature.far_edge_margin);
+  // The cells of the crop grid for the steps that count cells, the centres of
+  // the map cells under them for the geometry (see CurbPoint).
+  const std::vector<Eigen::Vector2f> cells = cellCentres(curb_cells);
+  const std::vector<Eigen::Vector2f> features = positions(curb_cells);
   r.feature_points = toMatrix(features);
 
   // Motion since the last frame with a successful fit (Q11). PartialPivLU is
@@ -73,9 +77,10 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
   // 3. Clustering (B11: skipped if disabled). Without tracks the dominant
   // cluster is taken; with tracks the largest one that they do not contradict.
   std::vector<Eigen::Vector2f> clustered;
+  std::vector<Eigen::Vector2f> clustered_cells;
   if (config_.cluster.enable) {
     const auto min_neighbors = static_cast<std::size_t>(std::max(config_.cluster.min_points, 0));
-    const DbscanResult db = runDbscan(features, config_.cluster.radius, min_neighbors);
+    const DbscanResult db = runDbscan(cells, config_.cluster.radius, min_neighbors);
     const float max_distance = static_cast<float>(config_.cluster.history_distance_threshold);
     const std::vector<Eigen::Vector2f> history =
         max_distance > 0.f ? toPointVector(tracker_.predictPositions(T_curr_prev))
@@ -108,13 +113,15 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
     }
     if (id >= 0) {
       clustered = gatherPoints(features, db.clusters[static_cast<std::size_t>(id)]);
+      clustered_cells = gatherPoints(cells, db.clusters[static_cast<std::size_t>(id)]);
     }
   } else {
     clustered = features;
+    clustered_cells = cells;
   }
   r.clustered_points = toMatrix(clustered);
 
-  // 4. Single-frame robust fit, sampled at the map resolution.
+  // 4. Single-frame robust fit, sampled at the rows of the crop grid.
   if (clustered.size() < min_points) {
     r.status = DetectionStatus::kNotEnoughClusterPoints;
     return r;
@@ -125,8 +132,9 @@ DetectionResult CurbDetector::process(const grid_map::GridMap& map,
     r.status = DetectionStatus::kNotEnoughClusterPoints;
     return r;
   }
-  r.frame_curb_points = samplePolynomial(*coeffs, r.clustered_points->row(0).minCoeff(),
-                                         r.clustered_points->row(0).maxCoeff(),
+  const Eigen::Matrix2Xf cluster_cells = toMatrix(clustered_cells);
+  r.frame_curb_points = samplePolynomial(*coeffs, cluster_cells.row(0).minCoeff(),
+                                         cluster_cells.row(0).maxCoeff(),
                                          static_cast<float>(map.getResolution()));
 
   // 5. This frame has a fit: its pose is the one the next motion starts from.

@@ -29,22 +29,30 @@ namespace curb_detection {
 void classifyCurbCells(CropGrid& grid);
 
 /**
- * @brief Positions of the curb cells.
+ * @brief The curb cells.
  *
  * @param grid Classified grid.
- * @return Positions of the cells with is_curb set, in row-major order.
+ * @return The cells with is_curb set, in row-major order: cell = position and
+ *         position = map_cell_centre of the crop cell.
  */
-std::vector<Eigen::Vector2f> collectCurbPoints(const CropGrid& grid);
+std::vector<CurbPoint> collectCurbPoints(const CropGrid& grid);
 
 /**
  * @brief Removes the points of the far-edge band, keeping the order of the others.
  *
- * With x_max the largest x of @p points, a point p is removed if
- * double(p.x) > double(x_max) - margin (the comparison is done in double).
+ * The band is a number of rows of the crop grid: with x_max the largest cell.x of
+ * @p points, a point p is removed if double(p.cell.x) > double(x_max) - margin (the
+ * comparison is done in double).
  *
  * @param points Points, modified in place; an empty vector is left unchanged.
  * @param margin Width of the band [m].
  */
-void removeFarEdgePoints(std::vector<Eigen::Vector2f>& points, double margin);
+void removeFarEdgePoints(std::vector<CurbPoint>& points, double margin);
+
+/// CurbPoint::cell of every point, in the given order.
+std::vector<Eigen::Vector2f> cellCentres(const std::vector<CurbPoint>& points);
+
+/// CurbPoint::position of every point, in the given order.
+std::vector<Eigen::Vector2f> positions(const std::vector<CurbPoint>& points);
 
 }  // namespace curb_detection

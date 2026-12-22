@@ -79,15 +79,22 @@ void medianFilter(Eigen::MatrixXf& elevation, int kernel_size);
  * @p elevation_local at the map cell containing T_base_map^-1 * (x, y, 0, 1), and
  * is_curb is false.
  *
+ * map_cell_centre is the centre of that map cell, as the point (x', y') with
+ * T_base_map^-1 * (x', y', 0, 1) over it: the point of the base-frame plane z = 0
+ * that the curb detector's two-dimensional points stand for. It differs from
+ * (x, y) by less than a cell and, unlike (x, y), does not move in the map frame
+ * when the vehicle moves.
+ *
  * @param map             Map used to find the cell indices.
  * @param elevation_local Heights to sample, same size as the map.
  * @param T_base_map      Transform from the map frame to the base frame.
  * @param crop            Crop window.
  * @param grid            Output grid; replaced by a new grid of the computed size
  *                        unless the resolution or the size is invalid.
- * @return False if the resolution is not > 0, a computed size is negative or a cell
- *         centre lies outside the map (@p grid is then incomplete); true otherwise,
- *         including for an empty grid.
+ * @return False if the resolution is not > 0, a computed size is negative, a cell
+ *         centre lies outside the map (@p grid is then incomplete) or the base-frame
+ *         plane z = 0 is vertical in the map frame; true otherwise, including for an
+ *         empty grid.
  */
 bool cropToBaseGrid(const grid_map::GridMap& map, const Eigen::MatrixXf& elevation_local,
                     const Eigen::Matrix4f& T_base_map, const CropConfig& crop, CropGrid& grid);

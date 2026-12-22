@@ -40,30 +40,48 @@ void classifyCurbCells(CropGrid& grid) {
   }
 }
 
-std::vector<Eigen::Vector2f> collectCurbPoints(const CropGrid& grid) {
-  std::vector<Eigen::Vector2f> points;
+std::vector<CurbPoint> collectCurbPoints(const CropGrid& grid) {
+  std::vector<CurbPoint> points;
   for (const CropCell& cell : grid.cells()) {
     if (cell.is_curb) {
-      points.push_back(cell.position);
+      points.push_back({cell.position, cell.map_cell_centre});
     }
   }
   return points;
 }
 
-void removeFarEdgePoints(std::vector<Eigen::Vector2f>& points, double margin) {
+void removeFarEdgePoints(std::vector<CurbPoint>& points, double margin) {
   if (points.empty()) {
     return;
   }
-  float x_max = points.front().x();
-  for (const Eigen::Vector2f& point : points) {
-    x_max = std::max(x_max, point.x());
+  float x_max = points.front().cell.x();
+  for (const CurbPoint& point : points) {
+    x_max = std::max(x_max, point.cell.x());
   }
   const double limit = static_cast<double>(x_max) - margin;
   points.erase(std::remove_if(points.begin(), points.end(),
-                              [limit](const Eigen::Vector2f& point) {
-                                return static_cast<double>(point.x()) > limit;
+                              [limit](const CurbPoint& point) {
+                                return static_cast<double>(point.cell.x()) > limit;
                               }),
                points.end());
+}
+
+std::vector<Eigen::Vector2f> cellCentres(const std::vector<CurbPoint>& points) {
+  std::vector<Eigen::Vector2f> cells;
+  cells.reserve(points.size());
+  for (const CurbPoint& point : points) {
+    cells.push_back(point.cell);
+  }
+  return cells;
+}
+
+std::vector<Eigen::Vector2f> positions(const std::vector<CurbPoint>& points) {
+  std::vector<Eigen::Vector2f> result;
+  result.reserve(points.size());
+  for (const CurbPoint& point : points) {
+    result.push_back(point.position);
+  }
+  return result;
 }
 
 }  // namespace curb_detection

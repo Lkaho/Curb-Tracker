@@ -81,19 +81,21 @@ TEST(ElevationMapper, MovingKeepsTheDataInTheMapFrame) {
 // index, so that cell (row, col) is centred at
 // c + (lx/2 - (row + 0.5) res, ly/2 - (col + 0.5) res).
 TEST(ElevationMapper, ExportedMapHasTheDefaultStartIndex) {
-  ElevationMapper mapper(ElevationMapperConfig{}, "odom");
+  ElevationMapperConfig config;
+  config.resolution = 0.05;   // as in config/elevation_map.yaml
+  ElevationMapper mapper(config, "odom");
   mapper.moveTo(grid_map::Position(2.5, 0.0));
   ASSERT_FALSE(mapper.map().getStartIndex().isZero());
-  // Cell (52, 41) of the simulation config: 2.25 m ahead, 0.85 m left of the origin.
-  mapper.addScan({{2.25f, 0.85f, 0.15f}});
+  // Cell (105, 82) of config/curb_detection_sim.yaml: 2.225 m ahead, 0.875 m left of the origin.
+  mapper.addScan({{2.225f, 0.875f, 0.15f}});
   const grid_map::GridMap exported = mapper.exportMap();
   EXPECT_TRUE(exported.getStartIndex().isZero());
   EXPECT_EQ(exported.getFrameId(), "odom");
-  EXPECT_FLOAT_EQ(exported["elevation"](52, 41), 0.15f);
+  EXPECT_FLOAT_EQ(exported["elevation"](105, 82), 0.15f);
   grid_map::Position centre;
-  ASSERT_TRUE(exported.getPosition(grid_map::Index(52, 41), centre));
-  EXPECT_NEAR(centre.x(), 2.25, 1e-6);
-  EXPECT_NEAR(centre.y(), 0.85, 1e-6);
+  ASSERT_TRUE(exported.getPosition(grid_map::Index(105, 82), centre));
+  EXPECT_NEAR(centre.x(), 2.225, 1e-6);
+  EXPECT_NEAR(centre.y(), 0.875, 1e-6);
 }
 
 TEST(ElevationMapper, ExportFillsHolesButKeepsTheFusedMap) {

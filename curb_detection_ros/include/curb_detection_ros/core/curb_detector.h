@@ -53,7 +53,9 @@ struct DetectionResult {
   std::optional<Eigen::MatrixXf> elevation_local;
   /// Binarized, filtered crop grid with is_curb set; filled if preprocessing succeeded.
   std::optional<CropGrid> crop_grid;
-  /// Curb feature points after the far-edge removal; filled if the feature count check passed.
+  /// Curb feature points after the far-edge removal: the centres of the map cells
+  /// under the curb cells of the crop grid (CurbPoint::position); filled if the
+  /// feature count check passed.
   std::optional<Eigen::Matrix2Xf> feature_points;
   /// Points of the selected DBSCAN cluster (all feature points if clustering is
   /// disabled; 2x0 if no cluster qualifies); filled whenever feature_points is filled.
@@ -84,10 +86,22 @@ struct DetectionResult {
  *    kReferenceUnavailable or kCropFailed.
  * 2. classifyCurbCells() and collectCurbPoints(); fewer than fit.order + 1
  *    points (counted before the far-edge removal, Q9) gives
- *    kNotEnoughFeaturePoints. removeFarEdgePoints() then gives feature_points.
- * 3. Clustering: if cluster.enable, runDbscan(), the selection of one cluster
- *    and gatherPoints() (empty if no cluster qualifies); otherwise all feature
- *    points are kept (B11). Result: clustered_points.
+ *    kNotEnoughFeaturePoints. removeFarEdgePoints() then leaves the curb cells
+ *    whose map cell centres are feature_points.
+ *
+ *    A curb cell is two points (CurbPoint): the centre of the cell of the crop
+ *    grid and the centre of the map cell under it. The crop grid moves with the
+ *    vehicle, so the first is quantized relative to the vehicle: taken as the
+ *    curb, it would stay where it is in the base frame while the vehicle moves
+ *    by less than a cell and jump by a cell afterwards, and a controller that
+ *    follows such a curb oscillates. The curb is therefore where the map cells
+ *    are, which do not move with the vehicle; the cells of the crop grid are
+ *    used where cells are counted (the far-edge band, the neighbourhoods of
+ *    DBSCAN and the range that the fit of stage 4 is sampled over).
+ * 3. Clustering: if cluster.enable, runDbscan() of the crop grid cells, the
+ *    selection of one cluster and gatherPoints() (empty if no cluster
+ *    qualifies); otherwise all feature points are kept (B11). Result:
+ *    clustered_points.
  *    Without tracks, or with cluster.history_distance_threshold = 0, the
  *    cluster is the dominant one (selectDominantCluster()). With tracks it is
  *    the largest cluster that they do not contradict:
@@ -107,7 +121,7 @@ struct DetectionResult {
  *    weight_origin = robot_position (a map-frame position against base-frame
  *    points, kept as in the original, Q3) and is sampled with
  *    samplePolynomial() at the map resolution from the smallest to the largest
- *    clustered x: frame_curb_points.
+ *    x of the crop grid cells of the cluster: frame_curb_points.
  * 5. The current pose becomes the last pose; T_curr_prev =
  *    T_base_map * T_base_map_last^-1 was taken before (it is also the motion
  *    of stage 3).

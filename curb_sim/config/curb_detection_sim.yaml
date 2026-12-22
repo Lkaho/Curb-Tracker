@@ -27,13 +27,13 @@
     distance_threshold: 0.1
     waypoints_sample_interval: 0.05
 
-    # Curb reference cell. The 10 m x 10 m map (0.1 m cells) is centred 2.5 m
-    # ahead of base_link, so cell (52, 41) is centred 2.25 m ahead of and
-    # 0.85 m to the left of base_link when the map is axis-aligned with the
+    # Curb reference cell. The 10 m x 10 m map (0.05 m cells) is centred 2.5 m
+    # ahead of base_link, so cell (105, 82) is centred 2.225 m ahead of and
+    # 0.875 m to the left of base_link when the map is axis-aligned with the
     # vehicle (yaw 0 in the odometry frame, as at the start). At the default
     # spawn pose this is the top of the curb on the left (world y
-    # -4.3..-4.0), which the LiDAR sees from the start (about 7 points per
+    # -4.3..-4.0), which the LiDAR sees from the start (about 3 points per
     # scan). The reference heights are taken
     # only once, from the first processed map (Q5 of curb_detection_ros).
-    curb_reference_row: 52
-    curb_reference_col: 41
+    curb_reference_row: 105
+    curb_reference_col: 82

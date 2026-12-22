@@ -9,6 +9,14 @@
 
 namespace curb_detection {
 
+namespace {
+
+/// Smallest |determinant| of the map x, y of the base-frame plane z = 0 for which
+/// cropToBaseGrid() inverts it: cos of the tilt of the plane, so 1e-3 is 89.94 deg.
+constexpr double kMinPlaneDeterminant = 1e-3;
+
+}  // namespace
+
 void replaceNaN(Eigen::MatrixXf& elevation, float value) {
   for (int i = 0; i < elevation.rows(); ++i) {
     for (int j = 0; j < elevation.cols(); ++j) {
@@ -87,6 +95,13 @@ bool cropToBaseGrid(const grid_map::GridMap& map, const Eigen::MatrixXf& elevati
   // matrix, so the result is bit-identical to the inverse of the node's former
   // Eigen::MatrixX4f transform (the fixed-size 4x4 inverse rounds differently).
   const Eigen::Matrix4f T_map_base = T_base_map.partialPivLu().inverse();
+  // Map x, y of the base-frame point (x, y, 0): to_map * (x, y) + a constant.
+  const Eigen::Matrix4d T_map_base_d = T_map_base.cast<double>();
+  const Eigen::Matrix2d to_map = T_map_base_d.topLeftCorner<2, 2>();
+  if (rows > 0 && cols > 0 && !(std::abs(to_map.determinant()) > kMinPlaneDeterminant)) {
+    return false;
+  }
+  const Eigen::Matrix2d from_map = to_map.inverse();
   for (int i = 0; i < rows; ++i) {
     for (int j = 0; j < cols; ++j) {
       // Computed in double and stored as float.
@@ -100,8 +115,15 @@ bool cropToBaseGrid(const grid_map::GridMap& map, const Eigen::MatrixXf& elevati
       if (!map.getIndex(grid_map::Position(world(0), world(1)), index)) {
         return false;
       }
+      // The offset to the centre of the map cell is computed in double: far from
+      // the map origin the float product above has rounding errors of micrometres.
+      grid_map::Position centre;
+      map.getPosition(index, centre);
+      const Eigen::Vector4d sampled = T_map_base_d * local.cast<double>();
+      const Eigen::Vector2d offset = from_map * (centre - sampled.head<2>());
       CropCell& cell = grid.at(i, j);
       cell.position = local.head<2>();
+      cell.map_cell_centre = (local.head<2>().cast<double>() + offset).cast<float>();
       cell.height = elevation_local(index(0), index(1));
       cell.is_curb = false;
     }

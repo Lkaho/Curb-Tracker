@@ -4,9 +4,12 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include <Eigen/Geometry>
+#include <Eigen/LU>
 #include <gtest/gtest.h>
 
 namespace {
@@ -315,6 +318,9 @@ TEST(CropToBaseGrid, SizeAndCellPositionsWithIdentity) {
       EXPECT_EQ(cell.position.y(), static_cast<float>(-(j + 0.5) * 0.1 + 2.0));
       EXPECT_EQ(cell.height, elevation(20 + i, 30 + j)) << "at (" << i << ", " << j << ")";
       EXPECT_FALSE(cell.is_curb);
+      // The centre of the crop cell is the centre of the map cell under it.
+      EXPECT_NEAR(cell.map_cell_centre.x(), cell.position.x(), 1e-6);
+      EXPECT_NEAR(cell.map_cell_centre.y(), cell.position.y(), 1e-6);
     }
   }
 }
@@ -337,8 +343,121 @@ TEST(CropToBaseGrid, TranslatedTransformShiftsTheSampledCells) {
       EXPECT_EQ(cell.position.y(), static_cast<float>(-(j + 0.5) * 0.1 + 2.0));
       // Map-frame centre (3.95 - 0.1 i, 1.45 - 0.1 j) lies in map cell (10 + i, 35 + j).
       EXPECT_EQ(cell.height, elevation(10 + i, 35 + j)) << "at (" << i << ", " << j << ")";
+      // The shift is a whole number of cells: the centres still coincide.
+      EXPECT_NEAR(cell.map_cell_centre.x(), cell.position.x(), 1e-5);
+      EXPECT_NEAR(cell.map_cell_centre.y(), cell.position.y(), 1e-5);
     }
   }
+}
+
+/// Transform from the map frame to the base frame of a vehicle at map position
+/// (x, y) with the heading yaw and the pitch angle pitch [rad].
+Eigen::Matrix4f baseFromMap(float x, float y, float yaw, float pitch = 0.f) {
+  Eigen::Matrix4f T_map_base = Eigen::Matrix4f::Identity();
+  T_map_base.topLeftCorner<3, 3>() = (Eigen::AngleAxisf(yaw, Eigen::Vector3f::UnitZ()) *
+                                      Eigen::AngleAxisf(pitch, Eigen::Vector3f::UnitY()))
+                                         .toRotationMatrix();
+  T_map_base(0, 3) = x;
+  T_map_base(1, 3) = y;
+  return T_map_base.inverse();
+}
+
+/// Map position of the base-frame point (point, 0).
+grid_map::Position toMap(const Eigen::Matrix4f& T_base_map, const Eigen::Vector2f& point) {
+  const Eigen::Vector4d mapped = T_base_map.cast<double>().inverse() *
+                                 Eigen::Vector4d(point.x(), point.y(), 0.0, 1.0);
+  return grid_map::Position(mapped.x(), mapped.y());
+}
+
+/// Distance of a map coordinate from the nearest cell centre of makeMap() [m]
+/// (the centres are at 0.05 + 0.1 n, the cell borders 0.05 from them).
+double distanceFromCellCentre(double value) {
+  const double cells = value / 0.1 - 0.5;
+  return std::abs(cells - std::round(cells)) * 0.1;
+}
+
+// map_cell_centre is the point of the base-frame plane z = 0 over the centre of
+// the map cell that the height comes from, for any pose.
+TEST(CropToBaseGrid, MapCellCentreIsTheCentreOfTheSampledMapCell) {
+  const grid_map::GridMap map = makeIndexedMap();
+  const Eigen::MatrixXf& elevation = map["elevation"];
+  const CropConfig crop{2.0, 3.0, 4.0};
+  const std::vector<Eigen::Matrix4f> poses = {
+      baseFromMap(0.03f, -0.02f, 0.f),     baseFromMap(1.03f, -0.52f, 0.f),
+      baseFromMap(0.47f, 0.31f, 0.3f),     baseFromMap(-0.21f, 0.48f, -1.2f),
+      baseFromMap(0.1f, -0.3f, 2.9f),      baseFromMap(0.36f, 0.14f, 0.4f, 0.2f),
+      baseFromMap(-0.4f, 0.2f, -0.7f, -0.15f)};
+  for (std::size_t k = 0; k < poses.size(); ++k) {
+    SCOPED_TRACE("pose " + std::to_string(k));
+    CropGrid grid;
+    ASSERT_TRUE(cropToBaseGrid(map, elevation, poses[k], crop, grid));
+    ASSERT_EQ(grid.cells().size(), 50u * 40u);
+    double largest_offset = 0.0;
+    int on_a_border = 0;
+    for (const auto& cell : grid.cells()) {
+      // toMap() rounds differently than cropToBaseGrid(): a cell centre on a border
+      // of two map cells may be in either of them.
+      const grid_map::Position sampled = toMap(poses[k], cell.position);
+      if (0.05 - std::max(distanceFromCellCentre(sampled.x()),
+                          distanceFromCellCentre(sampled.y())) < 1e-4) {
+        ++on_a_border;
+        continue;
+      }
+      grid_map::Index index;
+      ASSERT_TRUE(map.getIndex(sampled, index));
+      grid_map::Position centre;
+      ASSERT_TRUE(map.getPosition(index, centre));
+      EXPECT_EQ(cell.height, elevation(index(0), index(1)));
+      const grid_map::Position mapped = toMap(poses[k], cell.map_cell_centre);
+      EXPECT_NEAR(mapped.x(), centre.x(), 1e-5);
+      EXPECT_NEAR(mapped.y(), centre.y(), 1e-5);
+      largest_offset = std::max(
+          largest_offset, static_cast<double>((cell.map_cell_centre - cell.position).norm()));
+    }
+    EXPECT_LT(on_a_border, 20);
+    // Never further than the half diagonal of a map cell (seen in the tilted plane).
+    EXPECT_LT(largest_offset, 0.5 * std::sqrt(2.0) * 0.1 / std::cos(0.2) + 1e-5);
+    // The poses are not on the map grid: somewhere the two centres differ.
+    EXPECT_GT(largest_offset, 0.02);
+  }
+}
+
+// The regression that the map cell centres are there for: when the vehicle
+// moves by less than a cell, the centres of the crop cells move with it in the
+// map frame and the map cell centres do not.
+TEST(CropToBaseGrid, MapCellCentresDoNotMoveWithTheVehicle) {
+  const grid_map::GridMap map = makeIndexedMap();
+  const Eigen::MatrixXf& elevation = map["elevation"];
+  const CropConfig crop{2.0, 3.0, 4.0};
+  double largest_cell_offset = 0.0;
+  for (const Eigen::Matrix4f& pose :
+       {baseFromMap(0.f, 0.f, 0.f), baseFromMap(0.013f, 0.027f, 0.f),
+        baseFromMap(0.013f, 0.027f, 0.004f), baseFromMap(-0.031f, 0.044f, -0.012f)}) {
+    CropGrid grid;
+    ASSERT_TRUE(cropToBaseGrid(map, elevation, pose, crop, grid));
+    for (const auto& cell : grid.cells()) {
+      const grid_map::Position on_map = toMap(pose, cell.map_cell_centre);
+      EXPECT_LT(distanceFromCellCentre(on_map.x()), 1e-5);
+      EXPECT_LT(distanceFromCellCentre(on_map.y()), 1e-5);
+      const grid_map::Position cell_on_map = toMap(pose, cell.position);
+      largest_cell_offset =
+          std::max(largest_cell_offset, distanceFromCellCentre(cell_on_map.y()));
+    }
+  }
+  EXPECT_GT(largest_cell_offset, 0.04);
+}
+
+TEST(CropToBaseGrid, VerticalBasePlaneFails) {
+  const grid_map::GridMap map = makeIndexedMap();
+  CropGrid grid;
+  // Pitched by 90 degrees: the base-frame plane z = 0 has no map cell under its points.
+  EXPECT_FALSE(cropToBaseGrid(map, map["elevation"],
+                              baseFromMap(0.f, 0.f, 0.f, static_cast<float>(M_PI / 2)),
+                              CropConfig{2.0, 3.0, 4.0}, grid));
+  // An empty grid needs no inverse.
+  EXPECT_TRUE(cropToBaseGrid(map, map["elevation"],
+                             baseFromMap(0.f, 0.f, 0.f, static_cast<float>(M_PI / 2)),
+                             CropConfig{0.0, 0.0, 4.0}, grid));
 }
 
 TEST(CropToBaseGrid, ReplacesThePreviousGrid) {
