@@ -5,7 +5,7 @@
   <version>0.0.1</version>
   <description>a model predictive contour controller for ground robots</description>
 
-  <maintainer email="88830836+Lkaho@users.noreply.github.com">kaho</maintainer>
+  <maintainer email="88830836+Lkaho@users.noreply.github.com">Jiahao Liang</maintainer>
 
   <license file="LICENSE">Apache-2.0</license>
 
