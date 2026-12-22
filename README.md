@@ -3,6 +3,7 @@
 [![Paper: IEEE T-RO 2025](https://img.shields.io/badge/Paper-IEEE%20T--RO%202025-00629B)](https://doi.org/10.1109/TRO.2025.3608695)
 [![Video: real-world experiments](https://img.shields.io/badge/Video-real--world%20experiments-FF0000?logo=youtube&logoColor=white)](https://youtu.be/i42timTckgU)
 ![ROS 2 Humble](https://img.shields.io/badge/ROS%202-Humble-22314E?logo=ros&logoColor=white)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-3DA639)](LICENSE)
 
 **Paper:** [Curb-Tracker: An Integrated Curb Following System for Autonomous Vehicles](https://doi.org/10.1109/TRO.2025.3608695)<br>
 Jiahao Liang, Yuanzhe Wang, Guohao Peng, Zhenyu Wu and Danwei Wang, *IEEE Transactions on Robotics*, vol. 41, 2025
@@ -261,7 +262,7 @@ If you find this work or code useful, please cite:
 
 ## License
 
-No license has been chosen for this repository yet. Third-party code keeps its original license:
+Curb-Tracker is released under the [Apache License 2.0](LICENSE). Third-party code and assets are not covered by it and keep their original license:
 
 - `mpc_controller/` is based on [MPCC](https://github.com/alexliniger/MPCC) by Alexander Liniger, [Apache-2.0](mpc_controller/LICENSE).
 - `curb_detection_ros/thirdparty/kdtree/` is [kdtree](https://github.com/jtsiombikas/kdtree) by John Tsiombikas, BSD-3-Clause.

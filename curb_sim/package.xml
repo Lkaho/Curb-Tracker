@@ -11,7 +11,9 @@
 
   <maintainer email="88830836+Lkaho@users.noreply.github.com">Jiahao Liang</maintainer>
 
-  <license>TODO</license>
+  <license>Apache-2.0</license>
+  <!-- meshes/hunter2, from hunter_sim -->
+  <license>BSD</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
