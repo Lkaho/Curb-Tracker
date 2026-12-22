@@ -1,3 +1,32 @@
+/*
+ * The band_matrix and spline classes in this file (namespace mpcc::detail) are
+ * spline.h of tk::spline, https://github.com/ttk592/spline:
+ *
+ * simple cubic spline interpolation library without external
+ * dependencies
+ *
+ * ---------------------------------------------------------------------
+ * Copyright (C) 2011, 2014 Tino Kluge (ttk448 at gmail.com)
+ *
+ *  This program is free software; you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License
+ *  as published by the Free Software Foundation; either version 2
+ *  of the License, or (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ * ---------------------------------------------------------------------
+ *
+ * Changes in this repository: derivatives are part of operator() (2023), split
+ * into a header and a source file (2024), moved to namespace mpcc::detail
+ * (2026). The class ArcSpline is not part of tk::spline.
+ */
+
 #include "mpc_controller/core/arc_spline.h"
 
 #include <algorithm>

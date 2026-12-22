@@ -7,7 +7,9 @@
 
   <maintainer email="88830836+Lkaho@users.noreply.github.com">kaho</maintainer>
 
-  <license>MIT</license>
+  <license file="LICENSE">Apache-2.0</license>
+  <!-- band_matrix and spline in arc_spline.{h,cpp}, from tk::spline -->
+  <license file="LICENSE.GPL-2.0">GPL-2.0-or-later</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

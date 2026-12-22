@@ -185,6 +185,7 @@ If you find this work or code useful, please cite:
 
 No license has been chosen for this repository yet. Third-party code keeps its original license:
 
-- `mpc_controller/` is derived from [MPCC](https://github.com/alexliniger/MPCC) by Alexander Liniger, Apache-2.0; the files taken from it carry its header.
+- `mpc_controller/` is based on [MPCC](https://github.com/alexliniger/MPCC) by Alexander Liniger, [Apache-2.0](mpc_controller/LICENSE).
+- The spline classes in `mpc_controller/` (`arc_spline.h`, `arc_spline.cpp`) come from [tk::spline](https://github.com/ttk592/spline) by Tino Kluge, [GPL-2.0-or-later](mpc_controller/LICENSE.GPL-2.0). Together with the Apache-2.0 code, a distributed build of this package falls under GPL-3.0-or-later.
 - `curb_detection_ros/thirdparty/kdtree/` is [kdtree](https://github.com/jtsiombikas/kdtree) by John Tsiombikas, BSD-3-Clause.
 - The Hunter 2 meshes and the world `simple_cross_curb` in `curb_sim/` come from [hunter_sim](https://github.com/imhujinchengsin/hunter_sim); the vehicle parameters are those of AgileX [hunter_ros2](https://github.com/agilexrobotics/hunter_ros2).
