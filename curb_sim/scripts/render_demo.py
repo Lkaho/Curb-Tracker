@@ -27,6 +27,9 @@ is /predict_path.
 Options:
   --speed N              playback speed (default 2); the frame rate of the
                          video is the rate of the camera times N
+  --start T              leave out the first T seconds of the run (simulation
+                         time), in the plots as well; the elevation map needs
+                         about 5 s until it is complete around the vehicle
   --note TEXT            a few words shown behind the title of the scenario,
                          for a run that differs from the usual one (such as
                          "largest cluster, no history matching")
@@ -94,7 +97,7 @@ VEHICLE_BOXES = ((-0.47, 0.55, -0.385, 0.385, -BASE_HEIGHT, 0.045),
 DIVIDER_FOOT = 0.15
 TOP_SCALE = 64.0          # pixels per metre of the top view
 TOP_BEHIND = 1.3          # metres of the top view behind base_link
-INTRO, OUTRO = 5.0, 3.5   # seconds of video with the description and with the numbers
+INTRO, OUTRO = 4.0, 3.5   # seconds of video with the description and with the numbers
 
 
 def font(size, bold=False):
@@ -530,7 +533,7 @@ def detours(scenario):
 # The picture
 
 class Demo:
-    def __init__(self, run, frames_dir, speed, note=''):
+    def __init__(self, run, frames_dir, speed, note='', start=0.0):
         self.run = run
         self.note = note
         scenario, series = run.scenario, run.series
@@ -538,7 +541,9 @@ class Demo:
         if not names:
             raise SystemExit(f'{frames_dir}: no pictures')
         times = np.array([int(os.path.splitext(n)[0]) * 1e-9 for n in names])
-        keep = times - run.t0 <= run.end
+        keep = (times - run.t0 >= start) & (times - run.t0 <= run.end)
+        if not keep.any():
+            raise SystemExit(f'no pictures between {start:g} s and the end, {run.end:.1f} s')
         self.frames = [os.path.join(frames_dir, n) for n, k in zip(names, keep) if k]
         self.times = times[keep]
         self.speed = speed
@@ -552,15 +557,15 @@ class Demo:
         self.route = RouteMap(ROUTE[2], ROUTE[3], run)
 
         plot_style()
-        shown = series['t'] <= run.end
+        shown = (series['t'] >= start) & (series['t'] <= run.end)
         s = series['s'][shown]
-        x_range = (scenario.spawn_s, max(scenario.goal_s, float(s[-1])))
+        x_range = (float(s[0]), max(scenario.goal_s, float(s[-1])))
         spans = bend_spans(scenario, *x_range) + [
             (a, b) for a, b in scenario.gaps + detours(scenario)
             if b > x_range[0] and a < x_range[1]]
         width = PLOTS[2] // 3
         error = 100.0 * series['lateral_error'][shown]
-        detected = run.detection['t'] <= run.end
+        detected = (run.detection['t'] >= start) & (run.detection['t'] <= run.end)
         offset = np.where(run.detection['points'] > 0, 100.0 * run.detection['bias'],
                           np.nan)[detected]
         self.plots = [
@@ -820,6 +825,8 @@ def main(argv=None):
     parser.add_argument('--scenario', required=True, help='scenario of the run')
     parser.add_argument('--out', help='video file to write (.mp4)')
     parser.add_argument('--speed', type=float, default=2.0, help='playback speed (default 2)')
+    parser.add_argument('--start', type=float, default=0.0,
+                        help='simulation time at which the video starts (default 0)')
     parser.add_argument('--note', default='',
                         help='a few words shown behind the title of the scenario')
     parser.add_argument('--crf', type=int, default=28,
@@ -845,7 +852,7 @@ def main(argv=None):
         parser.error('--preview: a .webp or a .gif file')
 
     scenario = find_scenario(args.scenario)
-    demo = Demo(Run(args.bag, scenario), args.frames, args.speed, args.note)
+    demo = Demo(Run(args.bag, scenario), args.frames, args.speed, args.note, args.start)
     print(f'{len(demo.frames)} pictures, {demo.rate:.4g} per second of video, '
           f'{len(demo.frames) / demo.rate + OUTRO:.1f} s')
     for seconds, path in args.still:

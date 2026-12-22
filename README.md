@@ -64,7 +64,7 @@ The experiments of the paper, with a Hunter 2.0 on the NTU and SDU campuses: [vi
 
 ### Simulation
 
-A Hunter 2 with a 32-beam LiDAR follows the curb of fourteen roads at 1 m/s, all with the same parameters. The clips run at 2× speed; click one for the full video with the elevation map, the route and the error curves. The first six were recorded with an earlier version of the detector.
+A Hunter 2 with a 32-beam LiDAR follows the curb of fourteen roads at 1 m/s, all with the same parameters. The clips run at 2× speed; click one for the full video with the elevation map, the route and the error curves. The videos start 6 s into the run, once the elevation map around the vehicle is complete. The first six were recorded with an earlier version of the detector.
 
 <table>
   <tr>
@@ -200,7 +200,7 @@ ros2 run curb_sim plot_results.py results --out figures
 ```
 
 ```bash
-ros2 run curb_sim render_demo.py runs/winding runs/winding_frames --scenario winding --out winding.mp4
+ros2 run curb_sim render_demo.py runs/winding runs/winding_frames --scenario winding --start 6 --out winding.mp4
 ```
 
 The figures and the data of the runs above are in [`docs/results`](docs/results).
